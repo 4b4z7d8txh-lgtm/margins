@@ -1,6 +1,6 @@
 {
-  "name": "m. – read later",
-  "short_name": "m.",
+  "name": "Margō – read later",
+  "short_name": "Margō",
   "description": "Save articles, read them clean, highlight, and send notes to Obsidian.",
   "start_url": "./index.html",
   "scope": "./",
