@@ -586,7 +586,10 @@ async function renderSettings() {
       const data = JSON.parse(await f.text()); const arts = Array.isArray(data) ? data : data.articles;
       if (!Array.isArray(arts)) throw new Error('not a Margins backup');
       let n = 0; for (const a of arts) if (a && a.id && 'html' in a) { a.highlights = a.highlights || []; await dbPut(a); n++; }
-      toast(`Restored ${n} article${n === 1 ? '' : 's'}`); renderSettings();
+      // settings are in backups from this version on; older backups have none, so current settings stay
+      const set = data && !Array.isArray(data) && data.settings && typeof data.settings === 'object' ? data.settings : null;
+      if (set) { for (const k of Object.keys(DEFAULTS)) if (k in set && typeof set[k] === typeof DEFAULTS[k]) S[k] = set[k]; saveSettings(); }
+      toast(`Restored ${n} article${n === 1 ? '' : 's'}${set ? ' and your settings' : ''}`); renderSettings();
     } catch (err) { toast('Could not restore: ' + err.message, 4000); }
   };
 }
@@ -694,7 +697,7 @@ const actions = {
   },
   downloadMd: () => downloadFile(fileName(current) + '.md', buildMd(current)),
   async backup() {
-    const data = JSON.stringify({ app: 'margins', version: 1, exported: new Date().toISOString(), articles: await dbAll() });
+    const data = JSON.stringify({ app: 'margins', version: 2, exported: new Date().toISOString(), settings: S, articles: await dbAll() });
     const name = 'margins-backup-' + new Date().toISOString().slice(0, 10) + '.json';
     if (!(await shareFile(name, data, 'application/json'))) downloadFile(name, data, 'application/json');
   }
