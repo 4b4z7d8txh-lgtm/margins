@@ -28,7 +28,7 @@ function toast(msg, ms = 2200) {
 }
 
 /* ================= settings ================= */
-const DEFAULTS = { theme: 'auto', font: 'serif', size: 19, vault: '', folder: 'Reading', tags: 'reading, highlights', overwrite: true, jinaKey: '' };
+const DEFAULTS = { theme: 'auto', font: 'serif', size: 19, vault: '', folder: '9. Inbox', tags: 'reading, highlights', overwrite: true, jinaKey: '' };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('margins.settings') || '{}') }; } catch {}
 function saveSettings() { try { localStorage.setItem('margins.settings', JSON.stringify(S)); } catch {} applyLook(); }
@@ -558,7 +558,7 @@ async function renderSettings() {
     <input class="in" id="sv" value="${esc(S.vault)}" placeholder="Exactly as shown in Obsidian" autocomplete="off" autocapitalize="off">
     <p class="hint">Leave empty to use whichever vault Obsidian last had open.</p>
     <label class="f" for="sf">Folder inside the vault</label>
-    <input class="in" id="sf" value="${esc(S.folder)}" placeholder="e.g. Reading/Highlights" autocomplete="off">
+    <input class="in" id="sf" value="${esc(S.folder)}" placeholder="e.g. 9. Inbox" autocomplete="off">
     <label class="f" for="st">Tags (comma separated)</label>
     <input class="in" id="st" value="${esc(S.tags)}" autocomplete="off" autocapitalize="off">
     <label class="f" style="display:flex;gap:10px;align-items:center;font-weight:500"><input type="checkbox" id="so" ${S.overwrite ? 'checked' : ''} style="width:22px;height:22px"> Replace the note if it already exists (so re-sending updates it)</label>

@@ -50,10 +50,10 @@ Tap a highlight to edit its note, copy it or remove it. If you select across an 
 
 ## 5. Sending to Obsidian
 
-Do this once in **Settings → Obsidian**: enter your **vault name** exactly as Obsidian shows it, plus a folder (default `Reading`) and tags.
+Do this once in **Settings → Obsidian**: enter your **vault name** exactly as Obsidian shows it, plus a folder (default `9. Inbox`) and tags.
 
 Then open an article, tap the ✎ icon (or **Highlights & export**), and choose one of:
-- **Send to Obsidian** opens Obsidian and creates `Reading/<Article title>.md`. If you send again later, the note is updated with your new highlights.
+- **Send to Obsidian** opens Obsidian and creates `9. Inbox/<Article title>.md`. If you send again later, the note is updated with your new highlights.
 - **Share .md file** opens the share sheet. On iPhone, *Save to Files → your Obsidian vault folder* works well.
 - **Copy Markdown** or **Download .md** are there as backups.
 
