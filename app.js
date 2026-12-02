@@ -160,7 +160,7 @@ async function render() {
 /* ---------- Library ---------- */
 async function renderLibrary() {
   setTab('library'); current = null;
-  setBar('', 'margins', `<button class="ib" data-act="add" aria-label="Save a link">${I.plus}</button>`);
+  setBar('', 'm.', `<button class="ib" data-act="add" aria-label="Save a link">${I.plus}</button>`);
   const all = (await dbAll()).sort((a, b) => b.savedAt - a.savedAt);
   const list = all.filter(a => filter === 'all' || (filter === 'unread' && !a.archived) || (filter === 'starred' && a.starred) || (filter === 'archive' && a.archived));
   const counts = { unread: all.filter(a => !a.archived).length, starred: all.filter(a => a.starred).length, archive: all.filter(a => a.archived).length, all: all.length };
