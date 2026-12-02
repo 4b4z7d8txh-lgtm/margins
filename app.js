@@ -140,7 +140,7 @@ function findUrl(s) {
 const view = $('#view');
 let filter = 'unread', query = '', current = null;
 
-function setBar(left, title, right, plain) { $('#barLeft').innerHTML = left || ''; $('#barTitle').textContent = title || ''; $('#barTitle').classList.toggle('plain', !!plain); $('#barRight').innerHTML = right || ''; }
+function setBar(left, title, right, plain) { $('#barLeft').innerHTML = left || ''; $('#barTitle').textContent = title || ''; $('#barTitle').classList.toggle('plain', !!plain); $('#barTitle').classList.toggle('brand', title === 'm.'); $('#barRight').innerHTML = right || ''; }
 function setTab(name) { document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === name)); }
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
 
