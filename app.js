@@ -140,7 +140,7 @@ function findUrl(s) {
 const view = $('#view');
 let filter = 'unread', query = '', current = null;
 
-function setBar(left, title, right) { $('#barLeft').innerHTML = left || ''; $('#barTitle').textContent = title || ''; $('#barRight').innerHTML = right || ''; }
+function setBar(left, title, right, plain) { $('#barLeft').innerHTML = left || ''; $('#barTitle').textContent = title || ''; $('#barTitle').classList.toggle('plain', !!plain); $('#barRight').innerHTML = right || ''; }
 function setTab(name) { document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === name)); }
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
 
@@ -160,7 +160,7 @@ async function render() {
 /* ---------- Library ---------- */
 async function renderLibrary() {
   setTab('library'); current = null;
-  setBar('', 'Margins', `<button class="ib" data-act="add" aria-label="Save a link">${I.plus}</button>`);
+  setBar('', 'margins', `<button class="ib" data-act="add" aria-label="Save a link">${I.plus}</button>`);
   const all = (await dbAll()).sort((a, b) => b.savedAt - a.savedAt);
   const list = all.filter(a => filter === 'all' || (filter === 'unread' && !a.archived) || (filter === 'starred' && a.starred) || (filter === 'archive' && a.archived));
   const counts = { unread: all.filter(a => !a.archived).length, starred: all.filter(a => a.starred).length, archive: all.filter(a => a.archived).length, all: all.length };
@@ -171,7 +171,7 @@ async function renderLibrary() {
     ${list.length ? `<ul class="list">${list.map(itemHtml).join('')}</ul>` : emptyHtml(all.length)}
   </div>`;
   const fab = document.createElement('button');
-  fab.id = 'fab'; fab.className = 'fab'; fab.dataset.act = 'add'; fab.innerHTML = I.plus + 'Save';
+  fab.id = 'fab'; fab.className = 'fab'; fab.dataset.act = 'add'; fab.innerHTML = I.plus + '<span>Save</span>';
   document.body.appendChild(fab);
   const qi = $('#q');
   if (qi) qi.oninput = () => { query = qi.value; const q = query.toLowerCase(); document.querySelectorAll('.item').forEach(li => li.hidden = q && !li.dataset.s.includes(q)); };
@@ -213,7 +213,7 @@ async function renderReader(id, jumpTo) {
     `<button class="ib" data-act="display" aria-label="Text settings">${I.aa}</button>
      <button class="ib ${a.starred ? 'on' : ''}" data-act="star" data-id="${a.id}" aria-label="Star">${I.star}</button>
      <a class="ib" href="#/notes/${a.id}" aria-label="Highlights and export">${I.notes}${n ? `<span class="badge">${n}</span>` : ''}</a>
-     <button class="ib" data-act="more" aria-label="More">${I.more}</button>`);
+     <button class="ib" data-act="more" aria-label="More">${I.more}</button>`, true);
   const kick = [a.site && `<span>${esc(a.site)}</span>`, a.words && `<span>${mins(a.words)} min read</span>`,
     a.url && `<a href="${esc(a.url)}" target="_blank" rel="noopener">Original ↗</a>`].filter(Boolean).join('');
   view.innerHTML = `<article class="reader">
@@ -665,7 +665,7 @@ const actions = {
   },
   more() {
     const a = current;
-    openSheet(`<h2>${esc(a.title)}</h2><div style="display:grid;gap:8px;margin-top:12px">
+    openSheet(`<h2 class="plain">${esc(a.title)}</h2><div style="display:grid;gap:8px;margin-top:12px">
       ${a.url ? `<a class="btn" href="${esc(a.url)}" target="_blank" rel="noopener">Open original ↗</a><button class="btn" data-act="copyLink">Copy link</button><button class="btn" data-act="refetch">Download the article again</button>` : ''}
       <button class="btn" data-act="rename">Rename</button>
       <button class="btn danger" data-act="del">Delete article and its highlights</button></div>`);
