@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Margins</title>
+<meta name="theme-color" content="#1d1b1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Margins">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header id="bar">
+  <div id="barLeft"></div>
+  <div id="barTitle"></div>
+  <div id="barRight"></div>
+</header>
+
+<main id="view" tabindex="-1"></main>
+
+<nav id="tabs" aria-label="Sections">
+  <a href="#/" data-tab="library"><svg viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6z M9 9h6 M9 13h6 M9 17h4"/></svg><span>Library</span></a>
+  <a href="#/highlights" data-tab="highlights"><svg viewBox="0 0 24 24"><path d="M4 20h7 M14.5 4.5l5 5L10 19H5v-5z"/></svg><span>Highlights</span></a>
+  <a href="#/settings" data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3 M12 19v3 M2 12h3 M19 12h3 M4.9 4.9l2.1 2.1 M17 17l2.1 2.1 M4.9 19.1L7 17 M17 7l2.1-2.1"/></svg><span>Settings</span></a>
+</nav>
+
+<!-- Floating bar that appears when you select text in the reader -->
+<div id="hlbar" hidden>
+  <button id="hlDo" type="button">Highlight</button>
+  <button id="hlNote" type="button">Highlight + note</button>
+</div>
+
+<!-- Bottom sheet used for adding, editing highlights, display options -->
+<div id="scrim" hidden></div>
+<section id="sheet" hidden role="dialog" aria-modal="true"></section>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="vendor/purify.js"></script>
+<script src="vendor/marked.js"></script>
+<script src="vendor/readability.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
