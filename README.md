@@ -1,6 +1,6 @@
-# Margins: your own read-later app
+# Milo: your own read-later app
 
-Margins replaces the parts of Instapaper you use:
+Milo replaces the parts of Instapaper you use:
 
 - **Save** web articles (or pasted text, .md, .txt and .html files) to read later
 - **Read** them in a clean, text-only view (themes, serif/sans fonts, text size, offline reading, remembers where you stopped)
@@ -30,12 +30,12 @@ Go to app.netlify.com/drop and drag this folder onto the page. You'll get a web 
 - **iPhone:** open the address in **Safari**, tap **Share → Add to Home Screen**.
 - **Android:** open it in **Chrome**, tap **⋮ → Install app** (or *Add to Home screen*).
 
-Always open Margins from the home-screen icon. On iPhone, the installed app keeps its own storage, separate from Safari.
+Always open Milo from the home-screen icon. On iPhone, the installed app keeps its own storage, separate from Safari.
 
 ## 3. Saving articles
 
-- **Android:** in Chrome (or any app), tap **Share → Margins**. The article downloads automatically.
-- **iPhone:** copy the link (Share → Copy), open Margins, tap **Save**, then paste the link into the box. It fetches and saves straight away. Swipe an article fully to the left to delete it.
+- **Android:** in Chrome (or any app), tap **Share → Milo**. The article downloads automatically.
+- **iPhone:** copy the link (Share → Copy), open Milo, tap **Save**, then paste the link into the box. It fetches and saves straight away. Swipe an article fully to the left to delete it.
 - **Anything else** (a book passage, PDF text, notes): tap **Save → Text or file**.
 
 If a site is paywalled or blocks readers, you can choose **Save link anyway** and paste the text in later.

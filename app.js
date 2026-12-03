@@ -1,4 +1,4 @@
-/* Margins — save, read clean, highlight, export to Obsidian.
+/* Milo — save, read clean, highlight, export to Obsidian.
    Everything is stored on the phone (IndexedDB). No account, no server of its own. */
 {
 'use strict';
@@ -279,7 +279,7 @@ function itemHtml(a) {
 function emptyHtml(any) {
   if (any) return `<div class="empty"><h2>Nothing here</h2><p>No articles in this list yet.</p></div>`;
   return `<div class="empty"><h2>Your reading list is empty</h2>
-    <p>Tap <b>Save</b> and paste a link. On Android you can also share straight from Chrome to Margins once it's installed.</p>
+    <p>Tap <b>Save</b> and paste a link. On Android you can also share straight from Chrome to Milo once it's installed.</p>
     <p><button class="btn pri" data-act="add">Save your first article</button></p></div>`;
 }
 
@@ -677,7 +677,7 @@ async function renderSettings() {
     const f = e.target.files[0]; if (!f) return;
     try {
       const data = JSON.parse(await f.text()); const arts = Array.isArray(data) ? data : data.articles;
-      if (!Array.isArray(arts)) throw new Error('not a Margins backup');
+      if (!Array.isArray(arts)) throw new Error('not a Milo backup');
       let n = 0; for (const a of arts) if (a && a.id && 'html' in a) { a.highlights = a.highlights || []; await dbPut(a); n++; }
       // settings are in backups from this version on; older backups have none, so current settings stay
       const set = data && !Array.isArray(data) && data.settings && typeof data.settings === 'object' ? data.settings : null;
@@ -923,7 +923,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id
 addEventListener('hashchange', render);
 (async () => {
   try { db = await openDB(); }
-  catch (e) { view.innerHTML = `<div class="empty"><h2>Storage unavailable</h2><p>${esc(e.message)}. Private browsing blocks storage — open Margins in a normal tab.</p></div>`; return; }
+  catch (e) { view.innerHTML = `<div class="empty"><h2>Storage unavailable</h2><p>${esc(e.message)}. Private browsing blocks storage — open Milo in a normal tab.</p></div>`; return; }
   try { await purgeDeleted(); } catch {}
   await render();
   // Shared from another app (Android share sheet) or opened as …/index.html?url=…
