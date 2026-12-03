@@ -18,6 +18,7 @@ const I = {
   unarchive: '<svg viewBox="0 0 24 24"><path d="M3 5h18v4H3z M5 9v10h14V9 M12 18v-6 M9.5 14.5L12 12l2.5 2.5"/></svg>',
   notes: '<svg viewBox="0 0 24 24"><path d="M4 20h7 M14.5 4.5l5 5L10 19H5v-5z"/></svg>',
   aa: '<svg viewBox="0 0 24 24"><path d="M3 18l5-12 5 12 M4.8 14h6.4 M15 18v-5.5a2.5 2.5 0 0 1 5 0V18 M20 15h-3a2 2 0 0 0 0 3h3"/></svg>',
+  restore: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7 M4 4v4.5h4.5"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>'
 };
 
@@ -164,15 +165,18 @@ async function render() {
 async function renderLibrary() {
   setTab('library'); current = null;
   setBar('', 'm.', `<button class="ib" data-act="add" aria-label="Save a link">${I.plus}</button>`);
-  const all = (await dbAll()).sort((a, b) => b.savedAt - a.savedAt);
-  const list = all.filter(a => filter === 'all' || (filter === 'unread' && !a.archived) || (filter === 'starred' && a.starred) || (filter === 'archive' && a.archived));
-  const counts = { unread: all.filter(a => !a.archived).length, starred: all.filter(a => a.starred).length, archive: all.filter(a => a.archived).length, all: all.length };
-  const segs = [['unread', 'Unread'], ['starred', 'Starred'], ['archive', 'Archive'], ['all', 'All']];
+  const every = (await dbAll()).sort((a, b) => b.savedAt - a.savedAt);
+  const all = every.filter(a => !a.deletedAt), bin = every.filter(a => a.deletedAt).sort((a, b) => b.deletedAt - a.deletedAt);
+  const list = filter === 'deleted' ? bin : all.filter(a => filter === 'all' || (filter === 'unread' && !a.archived) || (filter === 'starred' && a.starred) || (filter === 'archive' && a.archived));
+  const counts = { unread: all.filter(a => !a.archived).length, starred: all.filter(a => a.starred).length, archive: all.filter(a => a.archived).length, all: all.length, deleted: bin.length };
+  const segs = [['unread', 'Unread'], ['starred', 'Starred'], ['archive', 'Archive'], ['all', 'All'], ['deleted', 'Deleted']];
   view.innerHTML = `<div class="wrap">
     <div class="seg">${segs.map(([k, l]) => `<button data-act="filter" data-v="${k}" class="${filter === k ? 'on' : ''}">${l} · ${counts[k]}</button>`).join('')}</div>
-    ${all.length ? `<input class="search" id="q" type="search" placeholder="Search saved articles" value="${esc(query)}" autocomplete="off">` : ''}
-    ${list.length ? `<ul class="list">${list.map(itemHtml).join('')}</ul>` : emptyHtml(all.length)}
+    ${filter === 'deleted' ? `<div class="binbar"><p class="hint">Articles here are deleted for good ${KEEP_DAYS} days after you delete them. Tap one to restore it.</p>${bin.length ? '<button class="btn danger" data-act="emptyBin">Empty now</button>' : ''}</div>` : ''}
+    ${(filter === 'deleted' ? bin : all).length ? `<input class="search" id="q" type="search" placeholder="Search saved articles" value="${esc(query)}" autocomplete="off">` : ''}
+    ${list.length ? `<ul class="list">${list.map(itemHtml).join('')}</ul>` : filter === 'deleted' ? '<div class="empty"><h2>Nothing in Deleted</h2><p>Articles you delete wait here for ' + KEEP_DAYS + ' days.</p></div>' : emptyHtml(all.length)}
   </div>`;
+  const on = view.querySelector('.seg .on'); if (on) on.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   const fab = document.createElement('button');
   fab.id = 'fab'; fab.className = 'fab'; fab.dataset.act = 'add'; fab.innerHTML = I.plus + '<span>Save</span>';
   document.body.appendChild(fab);
@@ -184,17 +188,18 @@ function itemHtml(a) {
   const key = (a.title + ' ' + a.site + ' ' + a.excerpt + ' ' + a.author).toLowerCase();
   const q = query.toLowerCase();
   return `<li class="item" data-id="${a.id}" data-s="${esc(key)}"${q && !key.includes(q) ? ' hidden' : ''}>
-    <button class="swdel" data-act="delItem" data-id="${a.id}" tabindex="-1">Delete</button>
+    <button class="swdel${a.deletedAt ? ' forever' : ''}" data-act="delItem" data-id="${a.id}" tabindex="-1">${a.deletedAt ? 'Delete<br>forever' : 'Delete'}</button>
     <div class="slide">
-    <a class="open" href="#/read/${a.id}">
+    <a class="open" href="#/read/${a.id}"${a.deletedAt ? ` data-act="itemMenu" data-id="${a.id}"` : ''}>
       <h3>${esc(a.title)}</h3>
       <p>${esc(a.excerpt)}</p>
-      <div class="meta"><span>${esc(a.site || 'Note')}</span><span>${mins(a.words)} min</span><span>${fmtDate(a.savedAt)}</span>${n ? `<span class="hlc">${n} highlight${n > 1 ? 's' : ''}</span>` : ''}${a.html ? '' : '<span>· not downloaded</span>'}</div>
+      <div class="meta"><span>${esc(a.site || 'Note')}</span><span>${mins(a.words)} min</span><span>${fmtDate(a.savedAt)}</span>${n ? `<span class="hlc">${n} highlight${n > 1 ? 's' : ''}</span>` : ''}${a.html ? '' : '<span>· not downloaded</span>'}${a.deletedAt ? `<span class="left">${daysLeftText(a)}</span>` : ''}</div>
       ${a.progress > 0.02 ? `<div class="prog"><i style="width:${Math.round(a.progress * 100)}%"></i></div>` : ''}
     </a>
-    <div class="acts">
+    <div class="acts">${a.deletedAt ? `
+      <button class="ib" data-act="itemRestore" data-id="${a.id}" aria-label="Restore">${I.restore}</button>` : `
       <button class="ib ${a.starred ? 'on' : ''}" data-act="star" data-id="${a.id}" aria-label="${a.starred ? 'Unstar' : 'Star'}">${I.star}</button>
-      <button class="ib" data-act="archive" data-id="${a.id}" aria-label="${a.archived ? 'Move to unread' : 'Archive'}">${a.archived ? I.unarchive : I.archive}</button>
+      <button class="ib" data-act="archive" data-id="${a.id}" aria-label="${a.archived ? 'Move to unread' : 'Archive'}">${a.archived ? I.unarchive : I.archive}</button>`}
     </div></div></li>`;
 }
 function emptyHtml(any) {
@@ -364,7 +369,7 @@ view.addEventListener('click', e => {
 /* ================= bottom sheet ================= */
 function openSheet(html) {
   $('#sheet').innerHTML = '<div class="grab"></div>' + html;
-  $('#sheet').hidden = false; $('#scrim').hidden = false;
+  $('#sheet').hidden = false; $('#scrim').hidden = false; $('#toast').classList.remove('show');
 }
 function closeSheet() { $('#sheet').hidden = true; $('#scrim').hidden = true; $('#sheet').innerHTML = ''; }
 $('#scrim').onclick = closeSheet;
@@ -416,7 +421,12 @@ async function saveLink(raw) {
   const err = $('#aerr'), btn = $('#ag');
   if (!url) { if (err) err.textContent = "That doesn't look like a web link."; return; }
   const dup = (await dbAll()).find(a => a.url === url);
-  if (dup) { closeSheet(); toast('Already in your list'); return go('#/read/' + dup.id); }
+  if (dup) {
+    closeSheet();
+    if (dup.deletedAt) { delete dup.deletedAt; await dbPut(dup); toast('Restored from Deleted'); }
+    else toast('Already in your list');
+    return go('#/read/' + dup.id);
+  }
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Fetching…'; }
   if (err) err.textContent = '';
   try {
@@ -537,7 +547,7 @@ async function sendToObsidian(a) {
 async function renderHighlights() {
   setTab('highlights'); current = null;
   setBar('', 'Highlights', '');
-  const arts = (await dbAll()).filter(a => a.highlights.length)
+  const arts = (await dbAll()).filter(a => !a.deletedAt && a.highlights.length)
     .sort((x, y) => Math.max(...y.highlights.map(h => h.createdAt)) - Math.max(...x.highlights.map(h => h.createdAt)));
   const total = arts.reduce((s, a) => s + a.highlights.length, 0);
   view.innerHTML = `<div class="wrap">${arts.length ? `
@@ -607,16 +617,43 @@ function displayControls() {
 }
 
 /* ---------- Library gestures: swipe left to delete, long press for options ---------- */
+const KEEP_DAYS = 30, DAY = 864e5;
+function daysLeftText(a) {
+  const d = Math.max(0, Math.ceil((a.deletedAt + KEEP_DAYS * DAY - Date.now()) / DAY));
+  return d <= 1 ? 'deleted for good tomorrow' : `deleted for good in ${d} days`;
+}
+// Articles deleted more than 30 days ago are removed for good (checked each time the app opens)
+async function purgeDeleted() {
+  const old = (await dbAll()).filter(a => a.deletedAt && Date.now() - a.deletedAt > KEEP_DAYS * DAY);
+  for (const a of old) await dbDel(a.id);
+}
+function fadeOut(id, then) {
+  const li = view.querySelector(`.item[data-id="${CSS.escape(id)}"]`);
+  if (li) { li.classList.add('gone'); setTimeout(then, 220); } else then();
+}
+// First delete moves the article to Deleted; deleting it from there removes it for good
 async function deleteArticle(id) {
   const a = await dbGet(id); if (!a) return;
-  await dbDel(id);
-  const li = view.querySelector(`.item[data-id="${CSS.escape(id)}"]`);
-  if (li) { li.classList.add('gone'); setTimeout(() => renderLibrary(), 220); } else renderLibrary();
-  toast('Deleted', 5000, { label: 'Undo', fn: async () => { await dbPut(a); toast('Restored'); renderLibrary(); } });
+  if (a.deletedAt) {
+    if (!confirm('Delete this article for good? Its highlights and notes go too. This cannot be undone.')) return render();
+    await dbDel(id); fadeOut(id, render); toast('Deleted for good'); return;
+  }
+  a.deletedAt = Date.now(); await dbPut(a);
+  fadeOut(id, render);
+  toast('Moved to Deleted', 5000, { label: 'Undo', fn: () => restoreArticle(id) });
+}
+async function restoreArticle(id, quiet) {
+  const a = await dbGet(id); if (!a) return;
+  delete a.deletedAt; await dbPut(a);
+  if (!quiet) toast('Restored');
+  render();
 }
 function itemMenu(id) {
   dbGet(id).then(a => {
     if (!a) return;
+    if (a.deletedAt) return openSheet(`<h2 class="plain">${esc(a.title)}</h2><p class="hint">In Deleted · ${daysLeftText(a)}</p><div style="display:grid;gap:8px;margin-top:12px">
+      <button class="btn pri" data-act="itemRestore" data-id="${a.id}">Restore</button>
+      <button class="btn danger" data-act="itemDelete" data-id="${a.id}">Delete for good</button></div>`);
     openSheet(`<h2 class="plain">${esc(a.title)}</h2><div style="display:grid;gap:8px;margin-top:12px">
       <button class="btn" data-act="itemOpen" data-id="${a.id}">Open</button>
       <button class="btn" data-act="itemStar" data-id="${a.id}">${a.starred ? 'Unstar' : 'Star'}</button>
@@ -632,6 +669,7 @@ function itemMenu(id) {
   const closeOpen = () => { if (openLi) { setX(openLi, 0, true); openLi.classList.remove('open'); openLi = null; } };
   view.addEventListener('touchstart', e => {
     const t = e.target.closest('.item'); if (!t || e.touches.length > 1) return;
+    if (openLi && !openLi.isConnected) openLi = null;
     if (openLi && openLi !== t) closeOpen();
     li = t; swallow = false; sx = e.touches[0].clientX; sy = e.touches[0].clientY; dx = 0; mode = '';
     if (!e.target.closest('.swdel')) timer = setTimeout(() => { mode = 'long'; swallow = true; navigator.vibrate?.(12); closeOpen(); itemMenu(li.dataset.id); }, 500);
@@ -660,6 +698,7 @@ function itemMenu(id) {
   view.addEventListener('touchend', end, { passive: false }); view.addEventListener('touchcancel', end);
   // a tap on an open row closes it; taps after a swipe or long press are ignored
   view.addEventListener('click', e => {
+    if (openLi && !openLi.isConnected) openLi = null; // the list was redrawn
     if (swallow) { swallow = false; if (!e.target.closest('.swdel')) { e.preventDefault(); e.stopPropagation(); return; } }
     if (openLi && !e.target.closest('.swdel')) { e.preventDefault(); e.stopPropagation(); closeOpen(); }
   }, true);
@@ -679,6 +718,14 @@ const actions = {
   async itemStar(el) { closeSheet(); const a = await dbGet(el.dataset.id); a.starred = !a.starred; await dbPut(a); toast(a.starred ? 'Starred' : 'Unstarred'); renderLibrary(); },
   async itemArchive(el) { closeSheet(); const a = await dbGet(el.dataset.id); a.archived = !a.archived; await dbPut(a); toast(a.archived ? 'Archived' : 'Moved to unread'); renderLibrary(); },
   itemDelete: el => { closeSheet(); deleteArticle(el.dataset.id); },
+  itemMenu: el => itemMenu(el.dataset.id),
+  itemRestore: el => { closeSheet(); restoreArticle(el.dataset.id); },
+  async emptyBin() {
+    const bin = (await dbAll()).filter(a => a.deletedAt); if (!bin.length) return;
+    if (!confirm(`Delete ${bin.length} article${bin.length === 1 ? '' : 's'} for good? This cannot be undone.`)) return;
+    for (const a of bin) await dbDel(a.id);
+    toast('Deleted is empty'); renderLibrary();
+  },
   filter: el => { filter = el.dataset.v; renderLibrary(); },
   async star(el) {
     const a = await dbGet(el.dataset.id); a.starred = !a.starred; await dbPut(a);
@@ -743,7 +790,7 @@ const actions = {
     openSheet(`<h2 class="plain">${esc(a.title)}</h2><div style="display:grid;gap:8px;margin-top:12px">
       ${a.url ? `<a class="btn" href="${esc(a.url)}" target="_blank" rel="noopener">Open original ↗</a><button class="btn" data-act="copyLink">Copy link</button><button class="btn" data-act="refetch">Download the article again</button>` : ''}
       <button class="btn" data-act="rename">Rename</button>
-      <button class="btn danger" data-act="del">Delete article and its highlights</button></div>`);
+      <button class="btn danger" data-act="del">Delete (kept in Deleted for 30 days)</button></div>`);
   },
   async copyLink() { await copyText(current.url); closeSheet(); toast('Link copied'); },
   rename() {
@@ -751,8 +798,10 @@ const actions = {
   },
   async renameSave() { const v = $('#rn').value.trim(); if (v) { current.title = v; await dbPut(current); } closeSheet(); render(); },
   async del() {
-    if (!confirm('Delete this article and its highlights?')) return;
-    await dbDel(current.id); closeSheet(); toast('Deleted'); go('#/');
+    const id = current.id; closeSheet();
+    if (current.deletedAt) return deleteArticle(id);
+    current.deletedAt = Date.now(); await dbPut(current);
+    go('#/'); toast('Moved to Deleted', 5000, { label: 'Undo', fn: () => restoreArticle(id) });
   },
   async hlSave(el) {
     const h = current.highlights.find(x => x.id === el.dataset.id); if (!h) return;
@@ -789,6 +838,7 @@ addEventListener('hashchange', render);
 (async () => {
   try { db = await openDB(); }
   catch (e) { view.innerHTML = `<div class="empty"><h2>Storage unavailable</h2><p>${esc(e.message)}. Private browsing blocks storage — open Margins in a normal tab.</p></div>`; return; }
+  try { await purgeDeleted(); } catch {}
   await render();
   // Shared from another app (Android share sheet) or opened as …/index.html?url=…
   const p = new URLSearchParams(location.search);
