@@ -68,12 +68,16 @@ const dbPut = a => req('readwrite', s => s.put(a));
 const dbDel = id => req('readwrite', s => s.delete(id));
 
 /* ================= article extraction ================= */
+DOMPurify.addHook('uponSanitizeElement', n => { // drop images together with their captions
+  if (n.tagName === 'FIGURE' && n.parentNode) n.parentNode.removeChild(n);
+});
 DOMPurify.addHook('afterSanitizeAttributes', n => {
   if (n.tagName === 'A') { n.setAttribute('target', '_blank'); n.setAttribute('rel', 'noopener noreferrer'); }
   if (n.tagName === 'IMG') n.setAttribute('loading', 'lazy');
 });
 const clean = html => DOMPurify.sanitize(html, {
-  FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe', 'script', 'noscript', 'svg', 'select', 'textarea'],
+  FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe', 'script', 'noscript', 'svg', 'select', 'textarea',
+    'img', 'picture', 'source', 'video', 'audio', 'figure'], // text-only reader: no images or media
   FORBID_ATTR: ['style', 'class', 'id', 'width', 'height', 'align', 'color', 'bgcolor']
 });
 
@@ -82,10 +86,60 @@ function fetchT(url, opts = {}, ms = 25000) {
   return fetch(url, { ...opts, signal: c.signal }).finally(() => clearTimeout(t));
 }
 
+// 0) Substack: ask Substack's own API for just the post body (no comments, no subscribe boxes)
+// Handles name.substack.com/p/slug, custom domains (…/p/slug) and open.substack.com/pub/name/p/slug share links.
+function substackPost(url) {
+  try {
+    const u = new URL(url);
+    let origin = u.origin, m;
+    if (u.hostname === 'open.substack.com' && (m = u.pathname.match(/^\/pub\/([^/]+)\/p\/([^/?#]+)/)))
+      return { origin: 'https://' + m[1] + '.substack.com', slug: m[2], url: 'https://' + m[1] + '.substack.com/p/' + m[2] };
+    if ((m = u.pathname.match(/^\/p\/([^/?#]+)/))) return { origin, slug: m[1], url: origin + '/p/' + m[1] };
+  } catch {}
+  return null;
+}
+const isSubstack = url => { try { return /(^|\.)substack\.com$/.test(new URL(url).hostname); } catch { return false; } };
+const SUBSTACK_JUNK = ['.captioned-image-container', '.image-gallery-embed', '.subscription-widget-wrap', '.subscription-widget-wrap-editor', '.subscribe-widget', '.button-wrapper',
+  '.captioned-button-wrap', '.share-dialog', '.post-ufi', '.embedded-post-wrap', '.digest-post-embed', '.paywall',
+  '.paywall-jump', '.image-link-expand', '.comments-section', '.comment-list', '.post-footer', '.subscribe-footer',
+  '[data-component-name="SubscribeWidgetToDOM"]', '[data-component-name="ButtonCreateButton"]',
+  '[data-component-name="DigestPostEmbed"]', '[data-component-name="EmbeddedPostToDOM"]'];
+function stripSubstackJunk(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll(SUBSTACK_JUNK.join(',')).forEach(n => n.remove());
+  return doc.body.innerHTML;
+}
+async function viaSubstack(url) {
+  const p = substackPost(url); if (!p) throw new Error('not a Substack post link');
+  const api = p.origin + '/api/v1/posts/' + encodeURIComponent(p.slug);
+  let j = null; const errs = [];
+  for (const mk of [u => u, ...PROXIES]) {
+    try { const r = await fetchT(mk(api), {}, 15000); if (!r.ok) throw new Error('HTTP ' + r.status); j = await r.json(); break; }
+    catch (e) { errs.push(e.message); }
+  }
+  if (!j || !j.body_html) throw new Error('Substack API: ' + (errs.join(', ') || 'no body'));
+  const html = stripSubstackJunk(j.body_html);
+  if (new DOMParser().parseFromString(html, 'text/html').body.textContent.replace(/\s+/g, ' ').length < 300)
+    throw new Error('Substack API returned too little text (paywalled?)');
+  const subtitle = j.subtitle ? '<p><em>' + esc(j.subtitle) + '</em></p>' : '';
+  return {
+    title: j.title, html: subtitle + html, url: j.canonical_url || p.url, excerpt: j.subtitle || j.description || '',
+    author: (j.publishedBylines || []).map(b => b.name).filter(Boolean).join(', '),
+    site: (j.publishedBylines && j.publishedBylines[0] && j.publishedBylines[0].publicationUsers &&
+      ((j.publishedBylines[0].publicationUsers[0] || {}).publication || {}).name) || '',
+    published: j.post_date || ''
+  };
+}
+
 // 1) Jina Reader: a free service that turns any page into clean Markdown (works from a phone, no CORS issues)
 async function viaJina(url) {
   const headers = { Accept: 'application/json' };
   if (S.jinaKey) headers.Authorization = 'Bearer ' + S.jinaKey.trim();
+  headers['X-Retain-Images'] = 'none';
+  if (isSubstack(url) || substackPost(url)) { // only the article body, never the comments or subscribe boxes
+    headers['X-Target-Selector'] = '.available-content';
+    headers['X-Remove-Selector'] = SUBSTACK_JUNK.join(', ');
+  }
   const r = await fetchT('https://r.jina.ai/' + url, { headers });
   if (!r.ok) throw new Error('reader service HTTP ' + r.status);
   const raw = await r.text();
@@ -107,6 +161,8 @@ const PROXIES = [
 function parseHtml(htmlText, url) {
   const doc = new DOMParser().parseFromString(htmlText, 'text/html');
   const base = doc.createElement('base'); base.href = url; doc.head.prepend(base);
+  const body = doc.querySelector('.available-content'); // Substack: keep the post body only
+  if (body) { doc.querySelectorAll(SUBSTACK_JUNK.join(',')).forEach(n => n.remove()); doc.body.replaceChildren(body); }
   const art = new Readability(doc, { charThreshold: 300 }).parse();
   if (!art || !art.content || (art.textContent || '').length < 300) throw new Error('no readable article found');
   return { title: art.title, html: art.content, author: art.byline || '', site: art.siteName || '', excerpt: art.excerpt || '', published: art.publishedTime || '' };
@@ -119,6 +175,7 @@ async function viaProxy(url, mk) {
 
 async function fetchArticle(url) {
   const errs = [];
+  if (substackPost(url)) { try { return await viaSubstack(url); } catch (e) { errs.push(e.message); } }
   try { return await viaJina(url); } catch (e) { errs.push(e.message); }
   for (const p of PROXIES) { try { return await viaProxy(url, p); } catch (e) { errs.push(e.message); } }
   throw new Error(errs.join(' · '));
