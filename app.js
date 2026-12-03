@@ -22,8 +22,11 @@ const I = {
 };
 
 let toastT;
-function toast(msg, ms = 2200) {
-  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+function toast(msg, ms = 2200, action) {
+  const t = $('#toast'); t.textContent = msg; t.classList.toggle('act', !!action);
+  if (action) { const b = document.createElement('button'); b.type = 'button'; b.textContent = action.label;
+    b.onclick = () => { t.classList.remove('show'); action.fn(); }; t.appendChild(b); }
+  t.classList.add('show');
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms);
 }
 
@@ -180,7 +183,9 @@ function itemHtml(a) {
   const n = a.highlights.length;
   const key = (a.title + ' ' + a.site + ' ' + a.excerpt + ' ' + a.author).toLowerCase();
   const q = query.toLowerCase();
-  return `<li class="item" data-s="${esc(key)}"${q && !key.includes(q) ? ' hidden' : ''}>
+  return `<li class="item" data-id="${a.id}" data-s="${esc(key)}"${q && !key.includes(q) ? ' hidden' : ''}>
+    <button class="swdel" data-act="delItem" data-id="${a.id}" tabindex="-1">Delete</button>
+    <div class="slide">
     <a class="open" href="#/read/${a.id}">
       <h3>${esc(a.title)}</h3>
       <p>${esc(a.excerpt)}</p>
@@ -190,7 +195,7 @@ function itemHtml(a) {
     <div class="acts">
       <button class="ib ${a.starred ? 'on' : ''}" data-act="star" data-id="${a.id}" aria-label="${a.starred ? 'Unstar' : 'Star'}">${I.star}</button>
       <button class="ib" data-act="archive" data-id="${a.id}" aria-label="${a.archived ? 'Move to unread' : 'Archive'}">${a.archived ? I.unarchive : I.archive}</button>
-    </div></li>`;
+    </div></div></li>`;
 }
 function emptyHtml(any) {
   if (any) return `<div class="empty"><h2>Nothing here</h2><p>No articles in this list yet.</p></div>`;
@@ -601,9 +606,79 @@ function displayControls() {
     <div class="opts"><button data-act="size" data-v="-1" aria-label="Smaller">A−</button><button data-act="size" data-v="1" aria-label="Larger" style="font-size:20px">A+</button></div>`;
 }
 
+/* ---------- Library gestures: swipe left to delete, long press for options ---------- */
+async function deleteArticle(id) {
+  const a = await dbGet(id); if (!a) return;
+  await dbDel(id);
+  const li = view.querySelector(`.item[data-id="${CSS.escape(id)}"]`);
+  if (li) { li.classList.add('gone'); setTimeout(() => renderLibrary(), 220); } else renderLibrary();
+  toast('Deleted', 5000, { label: 'Undo', fn: async () => { await dbPut(a); toast('Restored'); renderLibrary(); } });
+}
+function itemMenu(id) {
+  dbGet(id).then(a => {
+    if (!a) return;
+    openSheet(`<h2 class="plain">${esc(a.title)}</h2><div style="display:grid;gap:8px;margin-top:12px">
+      <button class="btn" data-act="itemOpen" data-id="${a.id}">Open</button>
+      <button class="btn" data-act="itemStar" data-id="${a.id}">${a.starred ? 'Unstar' : 'Star'}</button>
+      <button class="btn" data-act="itemArchive" data-id="${a.id}">${a.archived ? 'Move to unread' : 'Archive'}</button>
+      <button class="btn danger" data-act="itemDelete" data-id="${a.id}">Delete</button></div>`);
+  });
+}
+{
+  const OPEN = 88; // width of the revealed Delete button
+  let li = null, sx = 0, sy = 0, dx = 0, mode = '', timer = 0, openLi = null, swallow = false;
+  const slideOf = el => el.querySelector('.slide');
+  const setX = (el, x, anim) => { const sl = slideOf(el); sl.style.transition = anim ? 'transform .2s ease' : 'none'; sl.style.transform = x ? `translateX(${x}px)` : ''; };
+  const closeOpen = () => { if (openLi) { setX(openLi, 0, true); openLi.classList.remove('open'); openLi = null; } };
+  view.addEventListener('touchstart', e => {
+    const t = e.target.closest('.item'); if (!t || e.touches.length > 1) return;
+    if (openLi && openLi !== t) closeOpen();
+    li = t; swallow = false; sx = e.touches[0].clientX; sy = e.touches[0].clientY; dx = 0; mode = '';
+    if (!e.target.closest('.swdel')) timer = setTimeout(() => { mode = 'long'; swallow = true; navigator.vibrate?.(12); closeOpen(); itemMenu(li.dataset.id); }, 500);
+  }, { passive: true });
+  view.addEventListener('touchmove', e => {
+    if (!li || mode === 'long') return;
+    const x = e.touches[0].clientX - sx, y = e.touches[0].clientY - sy;
+    if (!mode && (Math.abs(x) > 8 || Math.abs(y) > 8)) { clearTimeout(timer); mode = Math.abs(x) > Math.abs(y) * 1.2 ? 'swipe' : 'scroll'; }
+    if (mode !== 'swipe') return;
+    e.preventDefault();
+    const base = li === openLi ? -OPEN : 0;
+    dx = Math.min(0, base + x); if (dx < -OPEN) dx = -OPEN + (dx + OPEN) * 0.3; // resist past the button
+    setX(li, dx, false);
+  }, { passive: false });
+  const end = e => {
+    clearTimeout(timer);
+    // stop the tap the browser would send after a swipe or long press (it would land on the menu's backdrop)
+    if (li && (mode === 'long' || mode === 'swipe') && e.cancelable) e.preventDefault();
+    if (li && mode === 'swipe') {
+      swallow = true;
+      if (dx < -OPEN / 2) { setX(li, -OPEN, true); li.classList.add('open'); openLi = li; }
+      else { setX(li, 0, true); li.classList.remove('open'); if (openLi === li) openLi = null; }
+    }
+    li = null; mode = '';
+  };
+  view.addEventListener('touchend', end, { passive: false }); view.addEventListener('touchcancel', end);
+  // a tap on an open row closes it; taps after a swipe or long press are ignored
+  view.addEventListener('click', e => {
+    if (swallow) { swallow = false; if (!e.target.closest('.swdel')) { e.preventDefault(); e.stopPropagation(); return; } }
+    if (openLi && !e.target.closest('.swdel')) { e.preventDefault(); e.stopPropagation(); closeOpen(); }
+  }, true);
+  // right-click (computer) or long press on browsers that fire it
+  view.addEventListener('contextmenu', e => {
+    const t = e.target.closest('.item'); if (!t) return;
+    e.preventDefault(); if (mode !== 'long' && !swallow) itemMenu(t.dataset.id);
+  });
+  addEventListener('hashchange', () => { openLi = null; });
+}
+
 /* ================= actions ================= */
 const actions = {
   add: () => openAdd(),
+  delItem: el => deleteArticle(el.dataset.id),
+  itemOpen: el => { closeSheet(); go('#/read/' + el.dataset.id); },
+  async itemStar(el) { closeSheet(); const a = await dbGet(el.dataset.id); a.starred = !a.starred; await dbPut(a); toast(a.starred ? 'Starred' : 'Unstarred'); renderLibrary(); },
+  async itemArchive(el) { closeSheet(); const a = await dbGet(el.dataset.id); a.archived = !a.archived; await dbPut(a); toast(a.archived ? 'Archived' : 'Moved to unread'); renderLibrary(); },
+  itemDelete: el => { closeSheet(); deleteArticle(el.dataset.id); },
   filter: el => { filter = el.dataset.v; renderLibrary(); },
   async star(el) {
     const a = await dbGet(el.dataset.id); a.starred = !a.starred; await dbPut(a);
