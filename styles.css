@@ -29,8 +29,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 
 /* ---------- top bar ---------- */
 #bar{position:fixed;inset:0 0 auto 0;z-index:20;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:4px;
-  height:calc(56px + var(--safe-t));padding:var(--safe-t) 6px 0;background:color-mix(in srgb,var(--bg) 92%,transparent);
-  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+  height:calc(56px + var(--safe-t));padding:var(--safe-t) 6px 0;background:var(--bg);border-bottom:1px solid var(--line)}
 #barTitle{font-weight:700;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-inline:6px}
 #barLeft,#barRight{display:flex;align-items:center}
 .ib{width:44px;height:44px;display:grid;place-items:center;border:0;background:none;border-radius:12px;cursor:pointer;position:relative;text-decoration:none}

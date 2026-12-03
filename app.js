@@ -40,6 +40,14 @@ function applyLook() {
   document.documentElement.dataset.theme = S.theme;
   document.documentElement.style.setProperty('--rsize', S.size + 'px');
   document.documentElement.style.setProperty('--rfont', S.font === 'sans' ? 'var(--sans)' : 'var(--serif)');
+  // keep the iOS status bar tint in step with the chosen theme (auto keeps the two media-query tags)
+  const fixed = { light: '#f6f1e7', sepia: '#f4ecd8', dark: '#161514' }[S.theme];
+  document.querySelectorAll('meta[name=theme-color]').forEach((m, i) => {
+    if (!m.dataset.media) m.dataset.media = m.getAttribute('media') || '';
+    if (!m.dataset.color) m.dataset.color = m.content;
+    if (fixed) { m.content = fixed; m.removeAttribute('media'); }
+    else { m.content = m.dataset.color; if (m.dataset.media) m.setAttribute('media', m.dataset.media); }
+  });
 }
 applyLook();
 
