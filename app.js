@@ -87,11 +87,14 @@ function fetchT(url, opts = {}, ms = 25000) {
 }
 
 // 0) Substack: ask Substack's own API for just the post body (no comments, no subscribe boxes)
-// Handles name.substack.com/p/slug, custom domains (…/p/slug) and open.substack.com/pub/name/p/slug share links.
+// Handles name.substack.com/p/slug, custom domains (…/p/slug), open.substack.com/pub/name/p/slug share links
+// and the Substack app's substack.com/home/post/p-123456 (or /@name/p-123456) links.
 function substackPost(url) {
   try {
     const u = new URL(url);
     let origin = u.origin, m;
+    if (/(^|\.)substack\.com$/.test(u.hostname) && (m = u.pathname.match(/\/p-(\d+)(?:[/?#]|$)/)))
+      return { api: 'https://substack.com/api/v1/posts/by-id/' + m[1], url: u.origin + u.pathname };
     if (u.hostname === 'open.substack.com' && (m = u.pathname.match(/^\/pub\/([^/]+)\/p\/([^/?#]+)/)))
       return { origin: 'https://' + m[1] + '.substack.com', slug: m[2], url: 'https://' + m[1] + '.substack.com/p/' + m[2] };
     if ((m = u.pathname.match(/^\/p\/([^/?#]+)/))) return { origin, slug: m[1], url: origin + '/p/' + m[1] };
@@ -111,13 +114,16 @@ function stripSubstackJunk(html) {
 }
 async function viaSubstack(url) {
   const p = substackPost(url); if (!p) throw new Error('not a Substack post link');
-  const api = p.origin + '/api/v1/posts/' + encodeURIComponent(p.slug);
-  let j = null; const errs = [];
-  for (const mk of [u => u, ...PROXIES]) {
-    try { const r = await fetchT(mk(api), {}, 15000); if (!r.ok) throw new Error('HTTP ' + r.status); j = await r.json(); break; }
-    catch (e) { errs.push(e.message); }
-  }
-  if (!j || !j.body_html) throw new Error('Substack API: ' + (errs.join(', ') || 'no body'));
+  const api = p.api || p.origin + '/api/v1/posts/' + encodeURIComponent(p.slug);
+  // try Substack directly and every proxy at once; the first good answer wins
+  const tries = [u => u, ...PROXIES].map(async mk => {
+    const r = await fetchT(mk(api), {}, 12000); if (!r.ok) throw new Error('HTTP ' + r.status);
+    let j = await r.json(); j = j && j.post ? j.post : j;
+    if (!j || !j.body_html) throw new Error('no body'); return j;
+  });
+  let j;
+  try { j = await Promise.any(tries); }
+  catch (e) { throw new Error('Substack API: ' + ((e.errors || [e]).map(x => x.message).join(', '))); }
   const html = stripSubstackJunk(j.body_html);
   if (new DOMParser().parseFromString(html, 'text/html').body.textContent.replace(/\s+/g, ' ').length < 300)
     throw new Error('Substack API returned too little text (paywalled?)');
@@ -132,11 +138,11 @@ async function viaSubstack(url) {
 }
 
 // 1) Jina Reader: a free service that turns any page into clean Markdown (works from a phone, no CORS issues)
-async function viaJina(url) {
+async function viaJina(url, substack) {
   const headers = { Accept: 'application/json' };
   if (S.jinaKey) headers.Authorization = 'Bearer ' + S.jinaKey.trim();
   headers['X-Retain-Images'] = 'none';
-  if (isSubstack(url) || substackPost(url)) { // only the article body, never the comments or subscribe boxes
+  if (substack) { // only the article body, never the comments or subscribe boxes
     headers['X-Target-Selector'] = '.available-content';
     headers['X-Remove-Selector'] = SUBSTACK_JUNK.join(', ');
   }
@@ -156,7 +162,8 @@ async function viaJina(url) {
 // 2) Fallback: fetch the raw page through a public CORS proxy and run Mozilla Readability (Firefox Reader View) on it
 const PROXIES = [
   u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
-  u => 'https://corsproxy.io/?url=' + encodeURIComponent(u)
+  u => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
+  u => 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(u)
 ];
 function parseHtml(htmlText, url) {
   const doc = new DOMParser().parseFromString(htmlText, 'text/html');
@@ -175,8 +182,10 @@ async function viaProxy(url, mk) {
 
 async function fetchArticle(url) {
   const errs = [];
+  const sub = isSubstack(url) || !!substackPost(url);
   if (substackPost(url)) { try { return await viaSubstack(url); } catch (e) { errs.push(e.message); } }
-  try { return await viaJina(url); } catch (e) { errs.push(e.message); }
+  if (sub) { try { return await viaJina(url, true); } catch (e) { errs.push(e.message); } }
+  try { return await viaJina(url); } catch (e) { errs.push(e.message); } // plain read (also when the Substack selectors don't match)
   for (const p of PROXIES) { try { return await viaProxy(url, p); } catch (e) { errs.push(e.message); } }
   throw new Error(errs.join(' · '));
 }
@@ -460,8 +469,7 @@ function openAdd(prefill = '', autoGo = false) {
       <label class="f" for="au">Article link</label>
       <input class="in" id="au" type="url" inputmode="url" placeholder="https://…" value="${esc(prefill)}" autocomplete="off">
       <div class="row" style="margin-top:12px">
-        <button class="btn" data-act="pasteLink">Paste</button>
-        <button class="btn pri" data-act="saveLink" id="ag">Save</button>
+        <button class="btn pri wide" data-act="saveLink" id="ag">Save</button>
       </div>
       <p class="hint" id="aerr"></p>
     </div>
@@ -477,8 +485,23 @@ function openAdd(prefill = '', autoGo = false) {
     const f = af.files[0]; if (!f) return;
     $('#ax').value = await f.text(); if (!$('#at').value) $('#at').value = f.name.replace(/\.[^.]+$/, '');
   };
+  // a link pasted into the box saves straight away
+  $('#au').addEventListener('paste', e => {
+    const u = findUrl(e.clipboardData?.getData('text') || '');
+    if (u) { e.preventDefault(); $('#au').value = u; saveLink(u); }
+  });
   if (autoGo && prefill) saveLink(prefill);
-  else setTimeout(() => $('#au')?.focus(), 250);
+  else if (!autoGo) setTimeout(() => $('#au')?.focus(), 250);
+}
+// Read a link from the clipboard as part of the tap on Save. Browsers only allow this during a tap,
+// and iPhone always shows its own small "Paste" bubble to confirm — that bubble is the only extra tap.
+async function pasteFromClipboard() {
+  if (!navigator.clipboard?.readText) return false;
+  try {
+    const u = findUrl(await navigator.clipboard.readText());
+    if (!u || !$('#au') || $('#mLink').hidden) return false;
+    $('#au').value = u; saveLink(u); return true;
+  } catch { return false; } // bubble dismissed or not allowed: just type or paste in the box
 }
 
 async function saveLink(raw) {
@@ -730,7 +753,12 @@ function itemMenu(id) {
   const OPEN = 88; // width of the revealed Delete button
   let li = null, sx = 0, sy = 0, dx = 0, mode = '', timer = 0, openLi = null, swallow = false;
   const slideOf = el => el.querySelector('.slide');
-  const setX = (el, x, anim) => { const sl = slideOf(el); sl.style.transition = anim ? 'transform .2s ease' : 'none'; sl.style.transform = x ? `translateX(${x}px)` : ''; };
+  const setX = (el, x, anim) => {
+    const sl = slideOf(el), del = el.querySelector('.swdel'), tr = anim ? 'transform .2s ease' : 'none';
+    sl.style.transition = tr; sl.style.transform = x ? `translateX(${x}px)` : '';
+    if (del) { del.style.transition = anim ? 'width .2s ease' : 'none'; del.style.width = -x > OPEN ? -x + 'px' : ''; } // the red button fills the gap
+  };
+  const fullAt = el => el.offsetWidth * 0.5; // swipe past half the row and let go to delete straight away
   const closeOpen = () => { if (openLi) { setX(openLi, 0, true); openLi.classList.remove('open'); openLi = null; } };
   view.addEventListener('touchstart', e => {
     const t = e.target.closest('.item'); if (!t || e.touches.length > 1) return;
@@ -746,7 +774,9 @@ function itemMenu(id) {
     if (mode !== 'swipe') return;
     e.preventDefault();
     const base = li === openLi ? -OPEN : 0;
-    dx = Math.min(0, base + x); if (dx < -OPEN) dx = -OPEN + (dx + OPEN) * 0.3; // resist past the button
+    dx = Math.min(0, base + x);
+    const full = -dx > fullAt(li);
+    if (full !== li.classList.contains('full')) { li.classList.toggle('full', full); if (full) navigator.vibrate?.(10); }
     setX(li, dx, false);
   }, { passive: false });
   const end = e => {
@@ -755,7 +785,12 @@ function itemMenu(id) {
     if (li && (mode === 'long' || mode === 'swipe') && e.cancelable) e.preventDefault();
     if (li && mode === 'swipe') {
       swallow = true;
-      if (dx < -OPEN / 2) { setX(li, -OPEN, true); li.classList.add('open'); openLi = li; }
+      li.classList.remove('full');
+      if (-dx > fullAt(li)) { // full swipe: slide the row away and delete it
+        const id = li.dataset.id; setX(li, -li.offsetWidth, true); if (openLi === li) openLi = null;
+        setTimeout(() => deleteArticle(id), 180);
+      }
+      else if (dx < -OPEN / 2) { setX(li, -OPEN, true); li.classList.add('open'); openLi = li; }
       else { setX(li, 0, true); li.classList.remove('open'); if (openLi === li) openLi = null; }
     }
     li = null; mode = '';
@@ -777,7 +812,7 @@ function itemMenu(id) {
 
 /* ================= actions ================= */
 const actions = {
-  add: () => openAdd(),
+  add() { openAdd('', !!navigator.clipboard?.readText); pasteFromClipboard().then(ok => { if (!ok) $('#au')?.focus(); }); },
   delItem: el => deleteArticle(el.dataset.id),
   itemOpen: el => { closeSheet(); go('#/read/' + el.dataset.id); },
   async itemStar(el) { closeSheet(); const a = await dbGet(el.dataset.id); a.starred = !a.starred; await dbPut(a); toast(a.starred ? 'Starred' : 'Unstarred'); renderLibrary(); },
@@ -807,10 +842,6 @@ const actions = {
     document.querySelectorAll('#sheet .opts button').forEach(b => b.classList.toggle('on', b.dataset.v === el.dataset.v));
     $('#mLink').hidden = el.dataset.v !== 'link'; $('#mText').hidden = el.dataset.v !== 'text';
     if (el.dataset.v === 'text' && $('#au').value && !$('#as').value) $('#as').value = $('#au').value;
-  },
-  async pasteLink() {
-    try { const t = await navigator.clipboard.readText(); const u = findUrl(t); $('#au').value = u || t; if (u) saveLink(u); }
-    catch { toast('Long-press the box and choose Paste'); $('#au').focus(); }
   },
   saveLink: () => saveLink($('#au').value),
   async saveBare() {
