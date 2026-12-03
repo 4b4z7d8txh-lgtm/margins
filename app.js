@@ -493,16 +493,6 @@ function openAdd(prefill = '', autoGo = false) {
   if (autoGo && prefill) saveLink(prefill);
   else if (!autoGo) setTimeout(() => $('#au')?.focus(), 250);
 }
-// Read a link from the clipboard as part of the tap on Save. Browsers only allow this during a tap,
-// and iPhone always shows its own small "Paste" bubble to confirm — that bubble is the only extra tap.
-async function pasteFromClipboard() {
-  if (!navigator.clipboard?.readText) return false;
-  try {
-    const u = findUrl(await navigator.clipboard.readText());
-    if (!u || !$('#au') || $('#mLink').hidden) return false;
-    $('#au').value = u; saveLink(u); return true;
-  } catch { return false; } // bubble dismissed or not allowed: just type or paste in the box
-}
 
 async function saveLink(raw) {
   const url = findUrl(raw);
@@ -812,7 +802,7 @@ function itemMenu(id) {
 
 /* ================= actions ================= */
 const actions = {
-  add() { openAdd('', !!navigator.clipboard?.readText); pasteFromClipboard().then(ok => { if (!ok) $('#au')?.focus(); }); },
+  add: () => openAdd(),
   delItem: el => deleteArticle(el.dataset.id),
   itemOpen: el => { closeSheet(); go('#/read/' + el.dataset.id); },
   async itemStar(el) { closeSheet(); const a = await dbGet(el.dataset.id); a.starred = !a.starred; await dbPut(a); toast(a.starred ? 'Starred' : 'Unstarred'); renderLibrary(); },
