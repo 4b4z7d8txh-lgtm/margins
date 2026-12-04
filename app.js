@@ -17,7 +17,6 @@ const I = {
   archive: '<svg viewBox="0 0 24 24"><path d="M3 5h18v4H3z M5 9v10h14V9 M10 13h4"/></svg>',
   unarchive: '<svg viewBox="0 0 24 24"><path d="M3 5h18v4H3z M5 9v10h14V9 M12 18v-6 M9.5 14.5L12 12l2.5 2.5"/></svg>',
   notes: '<svg viewBox="0 0 24 24"><path d="M4 20h7 M14.5 4.5l5 5L10 19H5v-5z"/></svg>',
-  aa: '<svg viewBox="0 0 24 24"><path d="M3 18l5-12 5 12 M4.8 14h6.4 M15 18v-5.5a2.5 2.5 0 0 1 5 0V18 M20 15h-3a2 2 0 0 0 0 3h3"/></svg>',
   restore: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7 M4 4v4.5h4.5"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>'
 };
@@ -294,8 +293,7 @@ async function renderReader(id, jumpTo) {
   current = a;
   const n = a.highlights.length;
   setBar(`<a class="ib" href="#/" aria-label="Back">${I.back}</a>`, a.site || '',
-    `<button class="ib" data-act="display" aria-label="Text settings">${I.aa}</button>
-     <button class="ib ${a.starred ? 'on' : ''}" data-act="star" data-id="${a.id}" aria-label="Star">${I.star}</button>
+    `<button class="ib ${a.starred ? 'on' : ''}" data-act="star" data-id="${a.id}" aria-label="Star">${I.star}</button>
      <a class="ib" href="#/notes/${a.id}" aria-label="Highlights and export">${I.notes}${n ? `<span class="badge">${n}</span>` : ''}</a>
      <button class="ib" data-act="more" aria-label="More">${I.more}</button>`, true);
   const kick = [a.site && `<span>${esc(a.site)}</span>`, a.words && `<span>${mins(a.words)} min read</span>`,
@@ -862,7 +860,6 @@ const actions = {
       await dbPut(current); closeSheet(); toast('Updated'); render();
     } catch { toast("Still couldn't fetch it. Try pasting the text.", 3500); }
   },
-  display() { openSheet('<h2>Text</h2>' + displayControls()); },
   set(el) {
     S[el.dataset.k] = el.dataset.v; saveSettings();
     el.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el));

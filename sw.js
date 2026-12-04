@@ -1,6 +1,6 @@
 // Milo service worker: keeps the app itself available offline.
 // Saved articles live in IndexedDB, so they are readable offline too.
-const CACHE = 'margins-v15';
+const CACHE = 'margins-v16';
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
   './vendor/readability.js', './vendor/marked.js', './vendor/purify.js', './vendor/fonts/caveat-700.woff2',
