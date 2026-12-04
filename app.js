@@ -31,7 +31,7 @@ function toast(msg, ms = 2200, action) {
 }
 
 /* ================= settings ================= */
-const DEFAULTS = { theme: 'auto', font: 'serif', size: 19, vault: '', folder: '9. Inbox', tags: 'reading, highlights', overwrite: true, jinaKey: '' };
+const DEFAULTS = { theme: 'auto', font: 'serif', size: 19, vault: '', folder: '9. Inbox', tags: 'reading, highlights', overwrite: true, jinaKey: '', aaiKey: '' };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('margins.settings') || '{}') }; } catch {}
 function saveSettings() { try { localStorage.setItem('margins.settings', JSON.stringify(S)); } catch {} applyLook(); }
@@ -179,7 +179,367 @@ async function viaProxy(url, mk) {
   return parseHtml(await r.text(), url);
 }
 
+/* ================= transcripts: YouTube videos and podcast episodes ================= */
+// Ask the site directly (where it allows it) and every public proxy at once; the first good answer wins.
+async function fetchAny(url, { json = false, ms = 15000, direct = true, check } = {}) {
+  const tries = [...(direct ? [u => u] : []), ...PROXIES].map(async mk => {
+    const r = await fetchT(mk(url), {}, ms); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const body = json ? await r.json() : await r.text();
+    if (check && !check(body)) throw new Error('unexpected answer'); return body;
+  });
+  try { return await Promise.any(tries); }
+  catch (e) { throw new Error((e.errors || [e]).map(x => x.message).join(', ')); }
+}
+const userErr = msg => Object.assign(new Error(msg), { userMsg: msg });
+const fmtTime = ms => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+const decodeEnt = s => /&[#\w]+;/.test(s) ? new DOMParser().parseFromString('<!doctype html><body>' + s, 'text/html').body.textContent : s;
+const tidy = s => decodeEnt(String(s || '')).replace(/\s+/g, ' ').trim();
+// every value stored under `key` anywhere inside a parsed JSON object
+function findAll(o, key, out = []) {
+  if (o && typeof o === 'object') { if (Object.prototype.hasOwnProperty.call(o, key)) out.push(o[key]); for (const v of Object.values(o)) findAll(v, key, out); }
+  return out;
+}
+// the JSON object that starts where `re` matches (e.g. ytInitialPlayerResponse = {…}) in a page's script
+function jsonAt(text, re) {
+  const m = re.exec(text); if (!m) return null;
+  const i = text.indexOf('{', m.index); let depth = 0, inStr = false;
+  for (let j = i; j < text.length; j++) {
+    const c = text[j];
+    if (inStr) { if (c === '\\') j++; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true;
+    else if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) { try { return JSON.parse(text.slice(i, j + 1)); } catch { return null; } }
+  }
+  return null;
+}
+const metaContent = (html, prop) => {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return tidy(doc.querySelector(`meta[property="${prop}"],meta[name="${prop}"]`)?.getAttribute('content') || '');
+};
+
+// Timed lines → readable paragraphs. segs: [{ t: ms, text, speaker? }], chapters: [{ t: ms, title }]
+function transcriptHtml(segs, { link, chapters = [] } = {}) {
+  const cue = /^[[(][^\])]*[\])]$/; // [Music], (applause)…
+  const items = segs.map(s => ({ ...s, text: tidy(s.text) })).filter(s => s.text && !cue.test(s.text)).sort((a, b) => a.t - b.t);
+  const ended = s => /[.!?…]["'”’)\]]?$/.test(s);
+  const punctuated = items.filter(s => ended(s.text)).length > items.length * 0.05;
+  const out = []; let para = null, ci = 0;
+  const flush = () => {
+    if (!para) return;
+    const stamp = link ? `<a data-ts href="${esc(link(Math.floor(para.t / 1000)))}">${fmtTime(para.t)}</a> ` : `<span data-ts>${fmtTime(para.t)}</span> `;
+    out.push(`<p>${stamp}${para.speaker && !para.cont ? `<b>${esc(para.speaker)}:</b> ` : ''}${esc(para.text.join(' '))}</p>`); para = null;
+  };
+  for (const s of items) {
+    while (ci < chapters.length && chapters[ci].t <= s.t) { flush(); out.push(`<h2>${esc(chapters[ci].title)}</h2>`); ci++; }
+    let cont = false;
+    if (para) {
+      const len = s.t - para.t, last = para.text[para.text.length - 1];
+      if ((s.speaker || '') !== (para.speaker || '')) flush();
+      else if (len > (!punctuated ? 60000 : ended(last) ? 40000 : 120000)) { flush(); cont = true; }
+    }
+    if (!para) para = { t: s.t, speaker: s.speaker, cont, text: [] };
+    para.text.push(s.text);
+  }
+  flush();
+  while (ci < chapters.length) out.push(`<h2>${esc(chapters[ci++].title)}</h2>`);
+  return { html: out.join('\n'), excerpt: items.map(s => s.text).join(' ').slice(0, 220) };
+}
+
+/* ---------- YouTube ---------- */
+function youtubeId(url) {
+  try {
+    const u = new URL(url), h = u.hostname.replace(/^(www|m|music)\./, '');
+    let id = '';
+    if (h === 'youtu.be') id = u.pathname.split('/')[1];
+    else if (h === 'youtube.com' || h === 'youtube-nocookie.com')
+      id = u.searchParams.get('v') || (u.pathname.match(/^\/(?:shorts|live|embed|v)\/([^/?#]+)/) || [])[1];
+    return /^[\w-]{11}$/.test(id || '') ? id : '';
+  } catch { return ''; }
+}
+// YouTube's own API (what its website and apps use); it only answers same-site requests, so it goes via a proxy that passes POSTs on
+async function innertube(endpoint, body) {
+  const url = 'https://www.youtube.com/youtubei/v1/' + endpoint + '?prettyPrint=false';
+  const r = await fetchT('https://corsproxy.io/?url=' + encodeURIComponent(url),
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 20000);
+  if (!r.ok) throw new Error(endpoint + ' HTTP ' + r.status);
+  return r.json();
+}
+// The transcript panel ("Show transcript") as returned by get_transcript
+function panelSegments(j) {
+  const segs = findAll(j, 'transcriptSegmentRenderer').map(s => ({
+    t: +s.startMs || 0, text: (s.snippet?.runs || []).map(r => r.text).join('') || s.snippet?.simpleText || ''
+  }));
+  const chapters = findAll(j, 'transcriptSectionHeaderRenderer').map(h => ({
+    t: +h.startMs || 0, title: tidy((h.snippet?.runs || h.sectionHeader?.sectionHeaderViewModel?.headline?.content && [{ text: h.sectionHeader.sectionHeaderViewModel.headline.content }] || []).map(r => r.text).join('') || h.snippet?.simpleText || '')
+  })).filter(c => c.title);
+  if (!segs.length) throw new Error('transcript panel was empty');
+  return { segs, chapters };
+}
+// Caption tracks: prefer real subtitles in the spoken language, then English, then the automatic ones
+async function trackSegments(tracks) {
+  if (!tracks || !tracks.length) throw new Error('no caption tracks');
+  const asr = tracks.find(t => t.kind === 'asr'), manual = tracks.filter(t => t.kind !== 'asr');
+  const pick = manual.find(t => asr && t.languageCode === asr.languageCode) || manual.find(t => /^en/.test(t.languageCode)) || asr || manual[0];
+  let base = pick.baseUrl.replace(/&fmt=[^&]*/, '');
+  if (base.startsWith('/')) base = 'https://www.youtube.com' + base;
+  const body = await fetchAny(base + '&fmt=json3', { direct: false, check: t => t && t.trim().length > 20 });
+  return { segs: parseCaptions(body) };
+}
+function parseCaptions(body) {
+  const t = body.trim();
+  if (t.startsWith('{')) {
+    const j = JSON.parse(t);
+    return (j.events || []).filter(e => e.segs).map(e => ({ t: e.tStartMs || 0, text: e.segs.map(s => s.utf8 || '').join('') }));
+  }
+  const doc = new DOMParser().parseFromString(t, 'text/xml');
+  const srv1 = [...doc.getElementsByTagName('text')].map(n => ({ t: Math.round(parseFloat(n.getAttribute('start') || 0) * 1000), text: n.textContent }));
+  if (srv1.length) return srv1;
+  return [...doc.getElementsByTagName('p')].map(n => ({ t: +n.getAttribute('t') || 0, text: n.textContent }));
+}
+// "0:00 Intro" lines in the description are YouTube chapters (need at least three, starting at 0:00)
+function descriptionChapters(desc) {
+  const out = [];
+  for (const line of String(desc || '').split('\n')) {
+    const m = line.match(/^\s*[([]?(?:(\d{1,2}):)?(\d{1,2}):(\d{2})[)\]]?\s*[-–—:|]?\s*(.+)$/);
+    if (m) out.push({ t: ((+m[1] || 0) * 3600 + +m[2] * 60 + +m[3]) * 1000, title: m[4].trim() });
+  }
+  return out.length >= 3 && out[0].t === 0 ? out : [];
+}
+async function viaYouTube(id) {
+  const url = 'https://www.youtube.com/watch?v=' + id, errs = [];
+  let page = '', pr = null, data = null;
+  try {
+    page = await fetchAny(url + '&hl=en&has_verified=1&bpctr=9999999999', { direct: false, ms: 20000, check: t => /ytInitialPlayerResponse\s*=/.test(t) });
+    pr = jsonAt(page, /ytInitialPlayerResponse\s*=\s*\{/); data = jsonAt(page, /ytInitialData\s*=\s*\{/);
+  } catch (e) { errs.push('watch page: ' + e.message); }
+  const vd = pr?.videoDetails || {};
+  const meta = { title: vd.title, author: vd.author, desc: vd.shortDescription || '', secs: +vd.lengthSeconds || 0,
+    published: pr?.microformat?.playerMicroformatRenderer?.publishDate || '' };
+  const steps = [
+    async () => { // the "Show transcript" panel: what youtube.com itself shows
+      const params = data && findAll(data, 'getTranscriptEndpoint').map(x => x && x.params).find(Boolean);
+      if (!params) throw new Error('no transcript panel');
+      const ver = (page.match(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/) || [])[1] || '2.20250101.00.00';
+      return panelSegments(await innertube('get_transcript', { context: { client: { clientName: 'WEB', clientVersion: ver, hl: 'en' } }, params }));
+    },
+    async () => trackSegments(pr?.captions?.playerCaptionsTracklistRenderer?.captionTracks),
+    async () => { // ask as YouTube's Android app does, whose caption links need no extra tokens
+      const j = await innertube('player', { context: { client: { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 30, hl: 'en' } }, videoId: id });
+      const d = j.videoDetails || {};
+      if (!meta.title) Object.assign(meta, { title: d.title, author: d.author, desc: d.shortDescription || '', secs: +d.lengthSeconds || 0 });
+      return trackSegments(j?.captions?.playerCaptionsTracklistRenderer?.captionTracks);
+    }
+  ];
+  let got = null;
+  for (const s of steps) { try { got = await s(); if (got.segs.length) break; got = null; } catch (e) { errs.push(e.message); got = null; } }
+  if (!meta.title) {
+    try { const o = await fetchAny('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(url), { json: true }); meta.title = o.title; meta.author = o.author_name; } catch {}
+  }
+  const base = { title: meta.title, author: meta.author || '', site: 'YouTube', url, published: meta.published, source: 'youtube' };
+  if (got) {
+    const chapters = got.chapters && got.chapters.length ? got.chapters : descriptionChapters(meta.desc);
+    const t = transcriptHtml(got.segs, { link: s => url + '&t=' + s + 's', chapters });
+    return { ...base, html: t.html, excerpt: t.excerpt };
+  }
+  // last resort: the reader service, which can read some videos' captions; only accept something transcript-sized
+  try {
+    const r = await viaJina(url);
+    const words = new DOMParser().parseFromString(r.html, 'text/html').body.textContent.split(/\s+/).length;
+    if (words > Math.max(400, meta.secs * 1.2)) return { ...base, title: meta.title || r.title, html: r.html, excerpt: r.excerpt };
+    errs.push('reader service: no transcript');
+  } catch (e) { errs.push(e.message); }
+  console.warn('YouTube transcript:', errs.join(' · '));
+  throw userErr("Couldn't get a transcript for this video. It may have no captions (not even automatic ones), or YouTube refused the request. Try again in a minute.");
+}
+
+/* ---------- Podcasts: Apple Podcasts and Spotify episode links ---------- */
+function applePodcast(url) {
+  try {
+    const u = new URL(url); if (!/^(podcasts|itunes)\.apple\.com$/.test(u.hostname)) return null;
+    const show = (u.pathname.match(/\/id(\d+)/) || [])[1];
+    return show ? { show, ep: u.searchParams.get('i') || '' } : null;
+  } catch { return null; }
+}
+function spotifyEpisode(url) {
+  try { const u = new URL(url); return u.hostname === 'open.spotify.com' ? (u.pathname.match(/\/episode\/([A-Za-z0-9]+)/) || [])[1] || null : null; } catch { return null; }
+}
+const isPodcastLink = url => !!(applePodcast(url) || spotifyEpisode(url));
+const normTitle = s => tidy(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const PODNS = 'https://podcastindex.org/namespace/1.0';
+
+async function readFeed(feedUrl) {
+  const xml = await fetchAny(feedUrl, { ms: 25000, check: t => /<(rss|feed|channel)[\s>]/i.test(t.slice(0, 5000)) });
+  const doc = new DOMParser().parseFromString(xml, 'text/xml');
+  if (doc.getElementsByTagName('parsererror').length && !doc.getElementsByTagName('item').length) throw new Error('feed could not be read');
+  return doc;
+}
+// Find the episode in the show's RSS feed: by id, then audio file, then title
+function findItem(doc, ep) {
+  const items = [...doc.getElementsByTagName('item')];
+  const txt = (el, tag) => (el.getElementsByTagName(tag)[0]?.textContent || '').trim();
+  const audio = el => (el.getElementsByTagName('enclosure')[0]?.getAttribute('url') || '');
+  const bare = u => (u || '').split('?')[0].replace(/^https?:\/\//, '').toLowerCase();
+  const want = normTitle(ep.title);
+  return (ep.guid && items.find(i => txt(i, 'guid') === ep.guid))
+    || (ep.audio && items.find(i => bare(audio(i)) === bare(ep.audio)))
+    || (want && items.find(i => normTitle(txt(i, 'title')) === want))
+    || (want.length > 12 && items.find(i => { const t = normTitle(txt(i, 'title')); return t && (t.includes(want) || want.includes(t)); }))
+    || null;
+}
+function itemInfo(doc, item) {
+  const txt = (el, tag) => (el?.getElementsByTagName(tag)[0]?.textContent || '').trim();
+  const ch = doc.getElementsByTagName('channel')[0];
+  const showTitle = ch ? [...ch.children].find(c => c.tagName === 'title')?.textContent.trim() : '';
+  const tags = new Set([...item.getElementsByTagNameNS(PODNS, 'transcript'), ...item.getElementsByTagName('podcast:transcript')]);
+  return {
+    title: txt(item, 'title'), show: showTitle || '', author: txt(item, 'itunes:author') || txt(ch, 'itunes:author'),
+    audio: item.getElementsByTagName('enclosure')[0]?.getAttribute('url') || '', published: txt(item, 'pubDate'),
+    description: tidy(new DOMParser().parseFromString(txt(item, 'description') || txt(item, 'itunes:summary'), 'text/html').body.textContent),
+    transcripts: [...tags].map(t => ({ url: t.getAttribute('url') || '', type: (t.getAttribute('type') || '').toLowerCase() })).filter(t => t.url)
+  };
+}
+function transcriptKind(t) {
+  const u = t.url.toLowerCase().split('?')[0];
+  if (/vtt/.test(t.type) || u.endsWith('.vtt')) return 'vtt';
+  if (/json/.test(t.type) || u.endsWith('.json')) return 'json';
+  if (/srt|subrip/.test(t.type) || u.endsWith('.srt')) return 'srt';
+  if (/html/.test(t.type) || /\.html?$/.test(u)) return 'html';
+  return 'text';
+}
+// WebVTT and SRT: "00:01:02.500 --> …" then the words; <v Name> marks the speaker
+function parseCues(body) {
+  const out = [];
+  for (const block of body.replace(/\r/g, '').split(/\n\s*\n/)) {
+    const lines = block.split('\n'); const i = lines.findIndex(l => l.includes('-->')); if (i < 0) continue;
+    const m = lines[i].match(/(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})/); if (!m) continue;
+    const t = ((+m[1] || 0) * 3600 + +m[2] * 60 + +m[3]) * 1000 + +m[4].padEnd(3, '0');
+    let raw = lines.slice(i + 1).join(' '), speaker = '';
+    const v = raw.match(/<v(?:\.[^\s>]*)?\s+([^>]+)>/); if (v) speaker = v[1].trim();
+    raw = raw.replace(/<[^>]+>/g, '');
+    out.push({ t, text: raw, speaker });
+  }
+  return out;
+}
+async function feedTranscript(t) {
+  const kind = transcriptKind(t);
+  const body = await fetchAny(t.url, { ms: 25000, check: b => b && b.trim().length > 50 });
+  if (kind === 'vtt' || kind === 'srt' || /-->/.test(body.slice(0, 2000))) return transcriptHtml(parseCues(body));
+  if (kind === 'json') {
+    const j = JSON.parse(body);
+    return transcriptHtml((j.segments || []).map(s => ({ t: Math.round((+s.startTime || 0) * 1000), text: s.body, speaker: s.speaker || '' })));
+  }
+  if (kind === 'html') {
+    const doc = new DOMParser().parseFromString(body, 'text/html');
+    let html = doc.body.innerHTML;
+    try { html = parseHtml(body, t.url).html; } catch {}
+    return { html, excerpt: tidy(doc.body.textContent).slice(0, 220) };
+  }
+  const paras = body.replace(/\r/g, '').split(/\n\s*\n/).length > 2 ? body.split(/\n\s*\n/) : body.split('\n');
+  return { html: paras.map(p => p.trim()).filter(Boolean).map(p => '<p>' + esc(p.replace(/\s+/g, ' ')) + '</p>').join('\n'), excerpt: tidy(body).slice(0, 220) };
+}
+
+// Optional: transcribe the audio with AssemblyAI (your own key) when the show publishes no transcript
+const AAI = 'https://api.assemblyai.com/v2/transcript';
+async function aaiStart(audio) {
+  const r = await fetchT(AAI, { method: 'POST', headers: { authorization: S.aaiKey.trim(), 'content-type': 'application/json' },
+    body: JSON.stringify({ audio_url: audio, speaker_labels: true, language_detection: true }) }, 20000);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.id) throw new Error('AssemblyAI: ' + (j.error || 'HTTP ' + r.status));
+  return j.id;
+}
+async function aaiGet(id) {
+  const r = await fetchT(AAI + '/' + encodeURIComponent(id), { headers: { authorization: S.aaiKey.trim() } }, 20000);
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error('AssemblyAI: ' + (j.error || 'HTTP ' + r.status)); return j;
+}
+function aaiHtml(j) {
+  const segs = (j.utterances && j.utterances.length ? j.utterances : j.words || []).map(u => ({ t: u.start || 0, text: u.text, speaker: u.speaker ? 'Speaker ' + u.speaker : '' }));
+  return transcriptHtml(segs.length ? segs : [{ t: 0, text: j.text || '' }]);
+}
+
+async function viaPodcast(url) {
+  const ap = applePodcast(url), sp = spotifyEpisode(url);
+  let ep = {}, feeds = [];
+  if (ap) {
+    if (!ap.ep) throw userErr('That link is to the whole show. Open one episode, then share or copy that link.');
+    const j = await fetchAny(`https://itunes.apple.com/lookup?id=${ap.show}&entity=podcastEpisode&limit=200`, { json: true });
+    const res = j.results || [];
+    const show = res.find(r => r.feedUrl) || {};
+    const e = res.find(r => String(r.trackId) === ap.ep);
+    if (show.feedUrl) feeds = [show.feedUrl];
+    ep = e ? { guid: e.episodeGuid, title: e.trackName, audio: e.episodeUrl, description: e.description, published: e.releaseDate, show: show.collectionName }
+      : { show: show.collectionName };
+    if (!e) { // older than the 200 newest: read the episode's title off its Apple page
+      try { ep.title = metaContent(await fetchAny(url, { direct: false }), 'og:title').replace(/[‎‏]/g, '').replace(/\s+[-–|]\s+Apple Podcasts$/, ''); } catch {}
+    }
+  } else if (sp) {
+    const link = 'https://open.spotify.com/episode/' + sp;
+    try { ep.title = (await fetchAny('https://open.spotify.com/oembed?url=' + encodeURIComponent(link), { json: true })).title; } catch {}
+    let showName = '';
+    try {
+      const page = await fetchAny(link, { direct: false });
+      if (!ep.title) ep.title = metaContent(page, 'og:title');
+      const d = metaContent(page, 'og:description') + ' ' + metaContent(page, 'description');
+      showName = (d.match(/episode from (.+?) on Spotify/i) || [])[1] || '';
+    } catch {}
+    if (!ep.title || !showName) throw userErr("Couldn't read that Spotify episode. Spotify doesn't share transcripts, so Milo looks the show up elsewhere. Try the episode's Apple Podcasts link instead.");
+    ep.show = showName;
+    const s = await fetchAny('https://itunes.apple.com/search?media=podcast&entity=podcast&limit=5&term=' + encodeURIComponent(showName), { json: true });
+    const cands = (s.results || []).filter(r => r.feedUrl);
+    cands.sort((a, b) => (normTitle(b.collectionName) === normTitle(showName)) - (normTitle(a.collectionName) === normTitle(showName)));
+    feeds = cands.slice(0, 3).map(r => r.feedUrl);
+  }
+  if (!feeds.length) throw userErr("Couldn't find this podcast's feed.");
+  let info = null;
+  for (const f of feeds) {
+    try { const doc = await readFeed(f); const item = findItem(doc, ep); if (item) { info = itemInfo(doc, item); break; } } catch (e) { console.warn(e); }
+  }
+  const audio = info?.audio || ep.audio || '';
+  const base = {
+    title: info?.title || ep.title, author: info?.author || '', site: info?.show || ep.show || 'Podcast', url, source: 'podcast',
+    published: ep.published || (info?.published ? new Date(info.published).toISOString() : ''), excerpt: (info?.description || ep.description || '').slice(0, 220)
+  };
+  const ts = (info?.transcripts || []).sort((a, b) => ['vtt', 'json', 'srt', 'html', 'text'].indexOf(transcriptKind(a)) - ['vtt', 'json', 'srt', 'html', 'text'].indexOf(transcriptKind(b)));
+  for (const t of ts) {
+    try { const r = await feedTranscript(t); if (tidy(new DOMParser().parseFromString(r.html, 'text/html').body.textContent).length > 300) return { ...base, html: r.html, excerpt: base.excerpt || r.excerpt }; }
+    catch (e) { console.warn('transcript', t.url, e); }
+  }
+  if (S.aaiKey.trim() && audio) return { ...base, html: '', pending: { aai: await aaiStart(audio) } };
+  if (!info) throw userErr("Couldn't find this episode in the podcast's feed, so there's no transcript to get.");
+  throw userErr('This episode has no published transcript. To transcribe episodes like this yourself, add an AssemblyAI key under Settings → Advanced.');
+}
+
+// Check on transcriptions that are still running (they carry on at AssemblyAI while Milo is closed)
+let pendingT = null, checking = false;
+async function checkPending() {
+  clearTimeout(pendingT);
+  if (checking || !db) return; checking = true;
+  let left = 0;
+  try {
+    for (const a of (await dbAll()).filter(x => x.pending && x.pending.aai)) {
+      if (!S.aaiKey.trim()) { left++; continue; }
+      try {
+        const j = await aaiGet(a.pending.aai);
+        if (j.status === 'completed') {
+          const t = aaiHtml(j), fresh = makeArticle({ html: t.html, title: a.title });
+          Object.assign(a, { html: fresh.html, words: fresh.words }); delete a.pending;
+          if (!a.excerpt) a.excerpt = t.excerpt;
+          await dbPut(a); toast('Transcript ready: ' + a.title.slice(0, 40), 3500); refreshAfter(a);
+        } else if (j.status === 'error') {
+          delete a.pending; await dbPut(a); toast("Couldn't transcribe: " + a.title.slice(0, 40), 4000); refreshAfter(a);
+        } else left++;
+      } catch (e) { console.warn(e); left++; }
+    }
+  } finally { checking = false; }
+  if (left && S.aaiKey.trim()) pendingT = setTimeout(checkPending, 20000);
+}
+function refreshAfter(a) {
+  const h = location.hash || '#/';
+  if (h === '#/' || h.startsWith('#/read/' + a.id)) render();
+}
+
 async function fetchArticle(url) {
+  const yt = youtubeId(url); if (yt) return viaYouTube(yt);
+  if (isPodcastLink(url)) return viaPodcast(url);
   const errs = [];
   const sub = isSubstack(url) || !!substackPost(url);
   if (substackPost(url)) { try { return await viaSubstack(url); } catch (e) { errs.push(e.message); } }
@@ -189,7 +549,7 @@ async function fetchArticle(url) {
   throw new Error(errs.join(' · '));
 }
 
-function makeArticle({ title, html, author, site, excerpt, url, published, source = 'web' }) {
+function makeArticle({ title, html, author, site, excerpt, url, published, source = 'web', pending }) {
   const box = document.createElement('div'); box.innerHTML = clean(html || '');
   const t = (title || '').trim();
   // drop a leading heading that repeats the title
@@ -200,10 +560,19 @@ function makeArticle({ title, html, author, site, excerpt, url, published, sourc
     id: uid(), url: url || '', title: t || (url ? host(url) : 'Untitled'), author: (author || '').trim(),
     site: site || host(url), excerpt: (excerpt || text.slice(0, 220)).trim(), html: box.innerHTML,
     words: text ? text.split(' ').length : 0, published, source,
-    savedAt: Date.now(), archived: false, starred: false, progress: 0, note: '', highlights: []
+    savedAt: Date.now(), archived: false, starred: false, progress: 0, note: '', highlights: [],
+    ...(pending ? { pending } : {})
   };
 }
 
+// One link per video or episode, however it was shared (youtu.be, Shorts, ?si= tracking…)
+function canonicalUrl(url) {
+  const yt = youtubeId(url); if (yt) return 'https://www.youtube.com/watch?v=' + yt;
+  const sp = spotifyEpisode(url); if (sp) return 'https://open.spotify.com/episode/' + sp;
+  const ap = applePodcast(url);
+  if (ap) { try { const u = new URL(url); return u.origin + u.pathname + (ap.ep ? '?i=' + ap.ep : ''); } catch {} }
+  return url;
+}
 function findUrl(s) {
   if (!s) return '';
   const m = String(s).match(/https?:\/\/[^\s<>"']+/i);
@@ -266,7 +635,7 @@ function itemHtml(a) {
     <a class="open" href="#/read/${a.id}"${a.deletedAt ? ` data-act="itemMenu" data-id="${a.id}"` : ''}>
       <h3>${esc(a.title)}</h3>
       <p>${esc(a.excerpt)}</p>
-      <div class="meta"><span>${esc(a.site || 'Note')}</span><span>${mins(a.words)} min</span><span>${fmtDate(a.savedAt)}</span>${n ? `<span class="hlc">${n} highlight${n > 1 ? 's' : ''}</span>` : ''}${a.html ? '' : '<span>· not downloaded</span>'}${a.deletedAt ? `<span class="left">${daysLeftText(a)}</span>` : ''}</div>
+      <div class="meta"><span>${esc(a.site || 'Note')}</span><span>${mins(a.words)} min</span><span>${fmtDate(a.savedAt)}</span>${n ? `<span class="hlc">${n} highlight${n > 1 ? 's' : ''}</span>` : ''}${a.pending ? '<span>· transcribing…</span>' : a.html ? '' : '<span>· not downloaded</span>'}${a.deletedAt ? `<span class="left">${daysLeftText(a)}</span>` : ''}</div>
       ${a.progress > 0.02 ? `<div class="prog"><i style="width:${Math.round(a.progress * 100)}%"></i></div>` : ''}
     </a>
     <div class="acts">${a.deletedAt ? `
@@ -296,13 +665,14 @@ async function renderReader(id, jumpTo) {
     `<button class="ib ${a.starred ? 'on' : ''}" data-act="star" data-id="${a.id}" aria-label="Star">${I.star}</button>
      <a class="ib" href="#/notes/${a.id}" aria-label="Highlights and export">${I.notes}${n ? `<span class="badge">${n}</span>` : ''}</a>
      <button class="ib" data-act="more" aria-label="More">${I.more}</button>`, true);
-  const kick = [a.site && `<span>${esc(a.site)}</span>`, a.words && `<span>${mins(a.words)} min read</span>`,
+  const kick = [a.site && `<span>${esc(a.site)}</span>`, (a.source === 'youtube' || a.source === 'podcast') && '<span>Transcript</span>', a.words && `<span>${mins(a.words)} min read</span>`,
     a.url && `<a href="${esc(a.url)}" target="_blank" rel="noopener">Original ↗</a>`].filter(Boolean).join('');
   view.innerHTML = `<article class="reader">
     <div class="kicker">${kick}</div>
     <h1>${esc(a.title)}</h1>
     ${a.author ? `<p class="by">${esc(a.author)}</p>` : '<div style="height:14px"></div>'}
-    ${a.html ? '<div id="content"></div>' : `<div class="empty" style="padding:24px 0"><h2>Not downloaded yet</h2>
+    ${a.html ? '<div id="content"></div>' : a.pending ? `<div class="empty" style="padding:24px 0"><h2><span class="spin" style="display:inline-block;vertical-align:-2px;margin-right:10px"></span>Transcribing…</h2>
+      <p>${S.aaiKey.trim() ? 'This usually takes a few minutes. It carries on while Milo is closed, and the transcript appears here when it’s ready.' : 'Add your AssemblyAI key under Settings → Advanced to finish this transcript.'}</p></div>` : `<div class="empty" style="padding:24px 0"><h2>Not downloaded yet</h2>
       <p>The article text couldn't be fetched when it was saved (often a paywall or a site that blocks readers).</p>
       <div class="row"><button class="btn pri" data-act="refetch">Try again</button><button class="btn" data-act="pasteInto">Paste the text</button></div></div>`}
     <div class="endbar">
@@ -356,6 +726,7 @@ function rangeFromOffsets(root, start, end) {
 // Text of a range with paragraph breaks kept (for the exported quote)
 function quoteOf(range) {
   const d = document.createElement('div'); d.appendChild(range.cloneContents());
+  d.querySelectorAll('[data-ts]').forEach(t => t.remove()); // transcript timestamps
   d.querySelectorAll('br').forEach(b => b.replaceWith('\n'));
   d.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6,blockquote,div,pre,tr,figure,figcaption,dd,dt').forEach(el => el.append('\n\n'));
   return d.textContent.replace(/[ \t ]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -464,12 +835,13 @@ function openAdd(prefill = '', autoGo = false) {
   openSheet(`<h2>Save to read later</h2>
     <div class="opts" style="margin-top:10px"><button class="on" data-act="addMode" data-v="link">Link</button><button data-act="addMode" data-v="text">Text or file</button></div>
     <div id="mLink">
-      <label class="f" for="au">Article link</label>
+      <label class="f" for="au">Link to an article, YouTube video or podcast episode</label>
       <input class="in" id="au" type="url" inputmode="url" placeholder="https://…" value="${esc(prefill)}" autocomplete="off">
       <div class="row" style="margin-top:12px">
         <button class="btn pri wide" data-act="saveLink" id="ag">Save</button>
       </div>
       <p class="hint" id="aerr"></p>
+      <p class="hint">Videos and podcast episodes are saved as their full transcript. Podcasts: use the Apple Podcasts or Spotify episode link.</p>
     </div>
     <div id="mText" hidden>
       <label class="f" for="at">Title</label><input class="in" id="at" placeholder="e.g. Chapter 3 notes">
@@ -493,7 +865,7 @@ function openAdd(prefill = '', autoGo = false) {
 }
 
 async function saveLink(raw) {
-  const url = findUrl(raw);
+  const url = canonicalUrl(findUrl(raw));
   const err = $('#aerr'), btn = $('#ag');
   if (!url) { if (err) err.textContent = "That doesn't look like a web link."; return; }
   const dup = (await dbAll()).find(a => a.url === url);
@@ -503,18 +875,20 @@ async function saveLink(raw) {
     else toast('Already in your list');
     return go('#/read/' + dup.id);
   }
-  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Fetching…'; }
+  const isTr = !!youtubeId(url) || isPodcastLink(url);
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span>' + (isTr ? 'Getting transcript…' : 'Fetching…'); }
   if (err) err.textContent = '';
   try {
     const r = await fetchArticle(url);
     const a = makeArticle({ ...r, url: url });
     await dbPut(a); persist();
-    closeSheet(); toast('Saved: ' + a.title.slice(0, 40));
+    closeSheet(); toast(a.pending ? 'Transcribing: ' + a.title.slice(0, 40) + '. It usually takes a few minutes.' : 'Saved: ' + a.title.slice(0, 40), a.pending ? 4000 : 2200);
+    if (a.pending) checkPending();
     if ((location.hash || '#/') === '#/') render(); else go('#/');
   } catch (e) {
     console.warn(e);
     if (btn) { btn.disabled = false; btn.textContent = 'Try again'; }
-    if (err) err.innerHTML = `Couldn't get the article text (it may be paywalled or block readers).<br>
+    if (err) err.innerHTML = `${e.userMsg ? esc(e.userMsg) : "Couldn't get the article text (it may be paywalled or block readers)."}<br>
       <span class="row" style="margin-top:10px"><button class="btn" data-act="saveBare">Save link anyway</button><button class="btn" data-act="addMode" data-v="text">Paste text instead</button></span>`;
   }
 }
@@ -664,13 +1038,16 @@ async function renderSettings() {
       <button class="btn" data-act="backup">Back up (.json)</button>
       <label class="btn" for="rf">Restore backup</label><input type="file" id="rf" accept=".json,application/json" hidden>
     </div>
-    <details style="margin-top:20px"><summary>Advanced: article fetching</summary>
+    <details style="margin-top:20px"><summary>Advanced: fetching and transcripts</summary>
       <p class="hint">Articles are fetched with the free Jina Reader service, falling back to Firefox's Readability via a public proxy. If you save lots of articles and hit limits, paste a free Jina API key here.</p>
       <input class="in" id="sj" value="${esc(S.jinaKey)}" placeholder="jina_…" autocomplete="off" autocapitalize="off">
+      <label class="f" for="sa">AssemblyAI key (podcast transcription)</label>
+      <p class="hint">YouTube captions and transcripts that podcasts publish are free. Many podcasts publish none. For those, Milo can send the episode's audio link to AssemblyAI to transcribe it, with speakers marked. That needs your own key from assemblyai.com (pay as you go, roughly $0.15–0.40 per hour of audio, with free credit to start). Leave empty to skip.</p>
+      <input class="in" id="sa" value="${esc(S.aaiKey)}" placeholder="Paste your AssemblyAI API key" autocomplete="off" autocapitalize="off">
     </details>
   </div>`;
   const bind = (id, key, fn = v => v) => { const el = $(id); el.onchange = () => { S[key] = fn(el.type === 'checkbox' ? el.checked : el.value); saveSettings(); toast('Saved'); }; };
-  bind('#sv', 'vault'); bind('#sf', 'folder'); bind('#st', 'tags'); bind('#so', 'overwrite'); bind('#sj', 'jinaKey');
+  bind('#sv', 'vault'); bind('#sf', 'folder'); bind('#st', 'tags'); bind('#so', 'overwrite'); bind('#sj', 'jinaKey'); bind('#sa', 'aaiKey', v => { setTimeout(checkPending, 0); return v.trim(); });
   $('#rf').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     try {
@@ -833,7 +1210,7 @@ const actions = {
   },
   saveLink: () => saveLink($('#au').value),
   async saveBare() {
-    const url = findUrl($('#au').value); if (!url) return;
+    const url = canonicalUrl(findUrl($('#au').value)); if (!url) return;
     const a = makeArticle({ title: host(url), html: '', url }); a.excerpt = url;
     await dbPut(a); closeSheet(); toast('Link saved'); render();
   },
@@ -856,9 +1233,12 @@ const actions = {
     toast('Fetching…', 8000);
     try {
       const r = await fetchArticle(current.url); const fresh = makeArticle({ ...r, url: current.url });
-      Object.assign(current, { html: fresh.html, words: fresh.words, excerpt: fresh.excerpt, author: current.author || fresh.author, title: current.title === host(current.url) ? fresh.title : current.title });
-      await dbPut(current); closeSheet(); toast('Updated'); render();
-    } catch { toast("Still couldn't fetch it. Try pasting the text.", 3500); }
+      Object.assign(current, { html: fresh.html, words: fresh.words, excerpt: fresh.excerpt, author: current.author || fresh.author, title: current.title === host(current.url) ? fresh.title : current.title,
+        site: current.site === host(current.url) ? fresh.site : current.site, source: fresh.source });
+      if (fresh.pending) current.pending = fresh.pending;
+      await dbPut(current); closeSheet(); toast(current.pending ? 'Transcribing… usually a few minutes' : 'Updated'); render();
+      if (current.pending) checkPending();
+    } catch (e) { toast(e.userMsg || "Still couldn't fetch it. Try pasting the text.", 4500); }
   },
   set(el) {
     S[el.dataset.k] = el.dataset.v; saveSettings();
@@ -923,6 +1303,8 @@ addEventListener('hashchange', render);
   catch (e) { view.innerHTML = `<div class="empty"><h2>Storage unavailable</h2><p>${esc(e.message)}. Private browsing blocks storage — open Milo in a normal tab.</p></div>`; return; }
   try { await purgeDeleted(); } catch {}
   await render();
+  checkPending(); // transcriptions started earlier
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkPending(); });
   // Shared from another app (Android share sheet) or opened as …/index.html?url=…
   const p = new URLSearchParams(location.search);
   const shared = findUrl(p.get('url')) || findUrl(p.get('text')) || findUrl(p.get('title'));

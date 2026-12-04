@@ -3,6 +3,7 @@
 Milo replaces the parts of Instapaper you use:
 
 - **Save** web articles (or pasted text, .md, .txt and .html files) to read later
+- **Save YouTube videos and podcast episodes as their full transcript**, to read (and highlight) like an article
 - **Read** them in a clean, text-only view (themes, serif/sans fonts, text size, offline reading, remembers where you stopped)
 - **Highlight** passages and add a note to any highlight
 - **Combine** all of an article's highlights into one note, with your own summary at the top
@@ -40,6 +41,15 @@ Always open Milo from the home-screen icon. On iPhone, the installed app keeps i
 
 If a site is paywalled or blocks readers, you can choose **Save link anyway** and paste the text in later.
 
+### Videos and podcasts → transcripts
+
+Paste a **YouTube** link (any form: youtu.be, Shorts, the app's share link) or a **podcast episode** link from **Apple Podcasts** or **Spotify**. Milo saves the whole transcript as an article: paragraphs with a timestamp at the start of each one, chapter headings when the video has chapters, and speaker names when the podcast provides them. On YouTube transcripts the timestamps link to that moment in the video.
+
+- **YouTube:** uses the video's captions (real subtitles if there are any, otherwise YouTube's automatic ones). Videos with captions turned off can't be transcribed.
+- **Podcasts:** Milo finds the show's RSS feed and uses the transcript the show publishes there. Many shows do; many don't. Spotify doesn't share transcripts, so for a Spotify link Milo looks up the same episode in the show's public feed.
+- **Podcasts with no transcript:** add an **AssemblyAI** key under *Settings → Advanced* and Milo will have the episode transcribed, with speakers marked. This costs roughly $0.15–0.40 per hour of audio (new accounts get free credit). The episode shows as *transcribing…* and fills in after a few minutes. It keeps going while Milo is closed.
+- Use the link to one **episode**, not the whole show.
+
 ## 4. Highlighting
 
 In the reader, select text. A bar appears at the bottom of the screen:
@@ -62,5 +72,5 @@ Each note has YAML front matter (title, author, source URL, dates, tags), your s
 ## Good to know
 
 - **Your data lives on your phone.** Use **Settings → Back up** now and then. The backup restores on any phone or browser.
-- **How articles are fetched:** the link you save goes to the free Jina Reader service (`r.jina.ai`), which returns the clean article text. If that fails, the app tries public proxies and runs Firefox's Reader View engine (Mozilla Readability) on the page. Only the link is sent; your highlights never leave the phone. If you save a lot and hit the free limit, add a free Jina API key under Settings → Advanced.
+- **How articles are fetched:** the link you save goes to the free Jina Reader service (`r.jina.ai`), which returns the clean article text. If that fails, the app tries public proxies and runs Firefox's Reader View engine (Mozilla Readability) on the page. Only the link is sent; your highlights never leave the phone. YouTube captions are fetched through the same public proxies. If you've added an AssemblyAI key, only the episode's public audio link is sent to AssemblyAI. If you save a lot and hit the free limit, add a free Jina API key under Settings → Advanced.
 - **Updating the app:** replace the files on GitHub or Netlify. The installed app picks up the new version the next time it opens online.

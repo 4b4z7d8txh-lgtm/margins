@@ -167,3 +167,6 @@ body.reading .sticky-acts{bottom:var(--safe-b)}
 .fab span{font:700 24px/1 var(--hand)}
 .empty h2,#sheet h2{font-family:var(--hand);font-size:32px;line-height:1.05}
 #sheet h2.plain{font:700 20px/1.25 var(--serif)}
+
+/* transcripts: timestamps at the start of each paragraph */
+#content [data-ts]{font:500 .7em/1 var(--sans);color:var(--muted);text-decoration:none;font-variant-numeric:tabular-nums;margin-right:.35em;vertical-align:.1em;-webkit-user-select:none;user-select:none}
