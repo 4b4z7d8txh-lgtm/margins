@@ -586,7 +586,8 @@ function findUrl(s) {
 const view = $('#view');
 let filter = 'unread', query = '', current = null;
 
-function setBar(left, title, right, plain) { $('#barLeft').innerHTML = left || ''; $('#barTitle').textContent = title || ''; $('#barTitle').classList.toggle('plain', !!plain); $('#barTitle').classList.toggle('brand', title === 'cp'); $('#barRight').innerHTML = right || ''; }
+const LOGO = '<svg viewBox="3 9 81 60" role="img" aria-label="Cptur"><path d="M30 21C27 15 18 15 13 24C8 34 11 45 19 46C26 47 32 42 37 34C40 29 43 22 46 16C44 32 41 50 38 63M43 32C46 22 52 17 59 18C67 19 68 30 63 38C58 45 49 47 43 42" fill="none" stroke="currentColor" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="76" cy="42" r="5.5" fill="currentColor"/></svg>';
+function setBar(left, title, right, plain) { $('#barLeft').innerHTML = left || ''; if (title === 'cp') $('#barTitle').innerHTML = LOGO; else $('#barTitle').textContent = title || ''; $('#barTitle').classList.toggle('plain', !!plain); $('#barTitle').classList.toggle('brand', title === 'cp'); $('#barRight').innerHTML = right || ''; }
 function setTab(name) { document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === name)); }
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
 
