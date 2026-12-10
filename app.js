@@ -1,4 +1,4 @@
-/* Cptur — save, read clean, highlight, export to Obsidian.
+/* Mine — save, read clean, highlight, export to Obsidian.
    Everything is stored on the phone (IndexedDB). No account, no server of its own. */
 {
 'use strict';
@@ -481,7 +481,7 @@ async function viaPodcast(url) {
       const d = metaContent(page, 'og:description') + ' ' + metaContent(page, 'description');
       showName = (d.match(/episode from (.+?) on Spotify/i) || [])[1] || '';
     } catch {}
-    if (!ep.title || !showName) throw userErr("Couldn't read that Spotify episode. Spotify doesn't share transcripts, so Cptur looks the show up elsewhere. Try the episode's Apple Podcasts link instead.");
+    if (!ep.title || !showName) throw userErr("Couldn't read that Spotify episode. Spotify doesn't share transcripts, so Mine looks the show up elsewhere. Try the episode's Apple Podcasts link instead.");
     ep.show = showName;
     const s = await fetchAny('https://itunes.apple.com/search?media=podcast&entity=podcast&limit=5&term=' + encodeURIComponent(showName), { json: true });
     const cands = (s.results || []).filter(r => r.feedUrl);
@@ -508,7 +508,7 @@ async function viaPodcast(url) {
   throw userErr('This episode has no published transcript. To transcribe episodes like this yourself, add an AssemblyAI key under Settings → Advanced.');
 }
 
-// Check on transcriptions that are still running (they carry on at AssemblyAI while Cptur is closed)
+// Check on transcriptions that are still running (they carry on at AssemblyAI while Mine is closed)
 let pendingT = null, checking = false;
 async function checkPending() {
   clearTimeout(pendingT);
@@ -586,8 +586,7 @@ function findUrl(s) {
 const view = $('#view');
 let filter = 'unread', query = '', current = null;
 
-const LOGO = '<svg viewBox="3 9 81 60" role="img" aria-label="Cptur"><path d="M30 21C27 15 18 15 13 24C8 34 11 45 19 46C26 47 32 42 37 34C40 29 43 22 46 16C44 32 41 50 38 63M43 32C46 22 52 17 59 18C67 19 68 30 63 38C58 45 49 47 43 42" fill="none" stroke="currentColor" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="76" cy="42" r="5.5" fill="currentColor"/></svg>';
-function setBar(left, title, right, plain) { $('#barLeft').innerHTML = left || ''; if (title === 'cp') $('#barTitle').innerHTML = LOGO; else $('#barTitle').textContent = title || ''; $('#barTitle').classList.toggle('plain', !!plain); $('#barTitle').classList.toggle('brand', title === 'cp'); $('#barRight').innerHTML = right || ''; }
+function setBar(left, title, right, plain) { $('#barLeft').innerHTML = left || ''; $('#barTitle').textContent = title || ''; $('#barTitle').classList.toggle('plain', !!plain); $('#barTitle').classList.toggle('brand', title === 'm.'); $('#barRight').innerHTML = right || ''; }
 function setTab(name) { document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === name)); }
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
 
@@ -607,7 +606,7 @@ async function render() {
 /* ---------- Library ---------- */
 async function renderLibrary() {
   setTab('library'); current = null;
-  setBar('', 'cp', `<button class="ib" data-act="add" aria-label="Save a link">${I.plus}</button>`);
+  setBar('', 'm.', `<button class="ib" data-act="add" aria-label="Save a link">${I.plus}</button>`);
   const every = (await dbAll()).sort((a, b) => b.savedAt - a.savedAt);
   const all = every.filter(a => !a.deletedAt), bin = every.filter(a => a.deletedAt).sort((a, b) => b.deletedAt - a.deletedAt);
   const list = filter === 'deleted' ? bin : all.filter(a => filter === 'all' || (filter === 'unread' && !a.archived) || (filter === 'starred' && a.starred) || (filter === 'archive' && a.archived));
@@ -648,7 +647,7 @@ function itemHtml(a) {
 function emptyHtml(any) {
   if (any) return `<div class="empty"><h2>Nothing here</h2><p>No articles in this list yet.</p></div>`;
   return `<div class="empty"><h2>Your reading list is empty</h2>
-    <p>Tap <b>Save</b> and paste a link. On Android you can also share straight from Chrome to Cptur once it's installed.</p>
+    <p>Tap <b>Save</b> and paste a link. On Android you can also share straight from Chrome to Mine once it's installed.</p>
     <p><button class="btn pri" data-act="add">Save your first article</button></p></div>`;
 }
 
@@ -673,7 +672,7 @@ async function renderReader(id, jumpTo) {
     <h1>${esc(a.title)}</h1>
     ${a.author ? `<p class="by">${esc(a.author)}</p>` : '<div style="height:14px"></div>'}
     ${a.html ? '<div id="content"></div>' : a.pending ? `<div class="empty" style="padding:24px 0"><h2><span class="spin" style="display:inline-block;vertical-align:-2px;margin-right:10px"></span>Transcribing…</h2>
-      <p>${S.aaiKey.trim() ? 'This usually takes a few minutes. It carries on while Cptur is closed, and the transcript appears here when it’s ready.' : 'Add your AssemblyAI key under Settings → Advanced to finish this transcript.'}</p></div>` : `<div class="empty" style="padding:24px 0"><h2>Not downloaded yet</h2>
+      <p>${S.aaiKey.trim() ? 'This usually takes a few minutes. It carries on while Mine is closed, and the transcript appears here when it’s ready.' : 'Add your AssemblyAI key under Settings → Advanced to finish this transcript.'}</p></div>` : `<div class="empty" style="padding:24px 0"><h2>Not downloaded yet</h2>
       <p>The article text couldn't be fetched when it was saved (often a paywall or a site that blocks readers).</p>
       <div class="row"><button class="btn pri" data-act="refetch">Try again</button><button class="btn" data-act="pasteInto">Paste the text</button></div></div>`}
     <div class="endbar">
@@ -1043,7 +1042,7 @@ async function renderSettings() {
       <p class="hint">Articles are fetched with the free Jina Reader service, falling back to Firefox's Readability via a public proxy. If you save lots of articles and hit limits, paste a free Jina API key here.</p>
       <input class="in" id="sj" value="${esc(S.jinaKey)}" placeholder="jina_…" autocomplete="off" autocapitalize="off">
       <label class="f" for="sa">AssemblyAI key (podcast transcription)</label>
-      <p class="hint">YouTube captions and transcripts that podcasts publish are free. Many podcasts publish none. For those, Cptur can send the episode's audio link to AssemblyAI to transcribe it, with speakers marked. That needs your own key from assemblyai.com (pay as you go, roughly $0.15–0.40 per hour of audio, with free credit to start). Leave empty to skip.</p>
+      <p class="hint">YouTube captions and transcripts that podcasts publish are free. Many podcasts publish none. For those, Mine can send the episode's audio link to AssemblyAI to transcribe it, with speakers marked. That needs your own key from assemblyai.com (pay as you go, roughly $0.15–0.40 per hour of audio, with free credit to start). Leave empty to skip.</p>
       <input class="in" id="sa" value="${esc(S.aaiKey)}" placeholder="Paste your AssemblyAI API key" autocomplete="off" autocapitalize="off">
     </details>
   </div>`;
@@ -1053,7 +1052,7 @@ async function renderSettings() {
     const f = e.target.files[0]; if (!f) return;
     try {
       const data = JSON.parse(await f.text()); const arts = Array.isArray(data) ? data : data.articles;
-      if (!Array.isArray(arts)) throw new Error('not a Cptur backup');
+      if (!Array.isArray(arts)) throw new Error('not a Mine backup');
       let n = 0; for (const a of arts) if (a && a.id && 'html' in a) { a.highlights = a.highlights || []; await dbPut(a); n++; }
       // settings are in backups from this version on; older backups have none, so current settings stay
       const set = data && !Array.isArray(data) && data.settings && typeof data.settings === 'object' ? data.settings : null;
@@ -1301,7 +1300,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id
 addEventListener('hashchange', render);
 (async () => {
   try { db = await openDB(); }
-  catch (e) { view.innerHTML = `<div class="empty"><h2>Storage unavailable</h2><p>${esc(e.message)}. Private browsing blocks storage — open Cptur in a normal tab.</p></div>`; return; }
+  catch (e) { view.innerHTML = `<div class="empty"><h2>Storage unavailable</h2><p>${esc(e.message)}. Private browsing blocks storage — open Mine in a normal tab.</p></div>`; return; }
   try { await purgeDeleted(); } catch {}
   await render();
   checkPending(); // transcriptions started earlier
