@@ -1,6 +1,6 @@
 {
-  "name": "Milo – read later",
-  "short_name": "Milo",
+  "name": "Cptur – read later",
+  "short_name": "Cptur",
   "description": "Save articles, read them clean, highlight, and send notes to Obsidian.",
   "start_url": "./index.html",
   "scope": "./",
