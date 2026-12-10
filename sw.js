@@ -1,6 +1,6 @@
-// Mine service worker: keeps the app itself available offline.
+// Mynd service worker: keeps the app itself available offline.
 // Saved articles live in IndexedDB, so they are readable offline too.
-const CACHE = 'margins-v20';
+const CACHE = 'margins-v21';
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
   './vendor/readability.js', './vendor/marked.js', './vendor/purify.js', './vendor/fonts/caveat-700.woff2',

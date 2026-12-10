@@ -1,6 +1,6 @@
 {
-  "name": "Mine – read later",
-  "short_name": "Mine",
+  "name": "Mynd – read later",
+  "short_name": "Mynd",
   "description": "Save articles, read them clean, highlight, and send notes to Obsidian.",
   "start_url": "./index.html",
   "scope": "./",

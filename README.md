@@ -1,6 +1,6 @@
-# Mine: your own read-later app
+# Mynd: your own read-later app
 
-Mine replaces the parts of Instapaper you use:
+Mynd replaces the parts of Instapaper you use:
 
 - **Save** web articles (or pasted text, .md, .txt and .html files) to read later
 - **Save YouTube videos and podcast episodes as their full transcript**, to read (and highlight) like an article
@@ -31,23 +31,23 @@ Go to app.netlify.com/drop and drag this folder onto the page. You'll get a web 
 - **iPhone:** open the address in **Safari**, tap **Share → Add to Home Screen**.
 - **Android:** open it in **Chrome**, tap **⋮ → Install app** (or *Add to Home screen*).
 
-Always open Mine from the home-screen icon. On iPhone, the installed app keeps its own storage, separate from Safari.
+Always open Mynd from the home-screen icon. On iPhone, the installed app keeps its own storage, separate from Safari.
 
 ## 3. Saving articles
 
-- **Android:** in Chrome (or any app), tap **Share → Mine**. The article downloads automatically.
-- **iPhone:** copy the link (Share → Copy), open Mine, tap **Save**, then paste the link into the box. It fetches and saves straight away. Swipe an article fully to the left to delete it.
+- **Android:** in Chrome (or any app), tap **Share → Mynd**. The article downloads automatically.
+- **iPhone:** copy the link (Share → Copy), open Mynd, tap **Save**, then paste the link into the box. It fetches and saves straight away. Swipe an article fully to the left to delete it.
 - **Anything else** (a book passage, PDF text, notes): tap **Save → Text or file**.
 
 If a site is paywalled or blocks readers, you can choose **Save link anyway** and paste the text in later.
 
 ### Videos and podcasts → transcripts
 
-Paste a **YouTube** link (any form: youtu.be, Shorts, the app's share link) or a **podcast episode** link from **Apple Podcasts** or **Spotify**. Mine saves the whole transcript as an article: paragraphs with a timestamp at the start of each one, chapter headings when the video has chapters, and speaker names when the podcast provides them. On YouTube transcripts the timestamps link to that moment in the video.
+Paste a **YouTube** link (any form: youtu.be, Shorts, the app's share link) or a **podcast episode** link from **Apple Podcasts** or **Spotify**. Mynd saves the whole transcript as an article: paragraphs with a timestamp at the start of each one, chapter headings when the video has chapters, and speaker names when the podcast provides them. On YouTube transcripts the timestamps link to that moment in the video.
 
 - **YouTube:** uses the video's captions (real subtitles if there are any, otherwise YouTube's automatic ones). Videos with captions turned off can't be transcribed.
-- **Podcasts:** Mine finds the show's RSS feed and uses the transcript the show publishes there. Many shows do; many don't. Spotify doesn't share transcripts, so for a Spotify link Mine looks up the same episode in the show's public feed.
-- **Podcasts with no transcript:** add an **AssemblyAI** key under *Settings → Advanced* and Mine will have the episode transcribed, with speakers marked. This costs roughly $0.15–0.40 per hour of audio (new accounts get free credit). The episode shows as *transcribing…* and fills in after a few minutes. It keeps going while Mine is closed.
+- **Podcasts:** Mynd finds the show's RSS feed and uses the transcript the show publishes there. Many shows do; many don't. Spotify doesn't share transcripts, so for a Spotify link Mynd looks up the same episode in the show's public feed.
+- **Podcasts with no transcript:** add an **AssemblyAI** key under *Settings → Advanced* and Mynd will have the episode transcribed, with speakers marked. This costs roughly $0.15–0.40 per hour of audio (new accounts get free credit). The episode shows as *transcribing…* and fills in after a few minutes. It keeps going while Mynd is closed.
 - Use the link to one **episode**, not the whole show.
 
 ## 4. Highlighting
