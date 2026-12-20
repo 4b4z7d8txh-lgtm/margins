@@ -31,7 +31,7 @@ function toast(msg, ms = 2200, action) {
 }
 
 /* ================= settings ================= */
-const DEFAULTS = { theme: 'auto', font: 'serif', size: 19, vault: '', folder: '9. Inbox', tags: 'reading, highlights', overwrite: true, jinaKey: '', aaiKey: '' };
+const DEFAULTS = { theme: 'auto', font: 'serif', size: 19, vault: '', folder: '9. Inbox', tags: 'reading, highlights', overwrite: true, jinaKey: '', aaiKey: '', ytRelay: '' };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('margins.settings') || '{}') }; } catch {}
 function saveSettings() { try { localStorage.setItem('margins.settings', JSON.stringify(S)); } catch {} applyLook(); }
@@ -161,7 +161,6 @@ async function viaJina(url, substack) {
 // 2) Fallback: fetch the raw page through a public CORS proxy and run Mozilla Readability (Firefox Reader View) on it
 const PROXIES = [
   u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
-  u => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
   u => 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(u)
 ];
 function parseHtml(htmlText, url) {
@@ -181,8 +180,8 @@ async function viaProxy(url, mk) {
 
 /* ================= transcripts: YouTube videos and podcast episodes ================= */
 // Ask the site directly (where it allows it) and every public proxy at once; the first good answer wins.
-async function fetchAny(url, { json = false, ms = 15000, direct = true, check } = {}) {
-  const tries = [...(direct ? [u => u] : []), ...PROXIES].map(async mk => {
+async function fetchAny(url, { json = false, ms = 15000, direct = true, proxies = PROXIES, check } = {}) {
+  const tries = [...(direct ? [u => u] : []), ...proxies].map(async mk => {
     const r = await fetchT(mk(url), {}, ms); if (!r.ok) throw new Error('HTTP ' + r.status);
     const body = json ? await r.json() : await r.text();
     if (check && !check(body)) throw new Error('unexpected answer'); return body;
@@ -194,24 +193,6 @@ const userErr = msg => Object.assign(new Error(msg), { userMsg: msg });
 const fmtTime = ms => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 const decodeEnt = s => /&[#\w]+;/.test(s) ? new DOMParser().parseFromString('<!doctype html><body>' + s, 'text/html').body.textContent : s;
 const tidy = s => decodeEnt(String(s || '')).replace(/\s+/g, ' ').trim();
-// every value stored under `key` anywhere inside a parsed JSON object
-function findAll(o, key, out = []) {
-  if (o && typeof o === 'object') { if (Object.prototype.hasOwnProperty.call(o, key)) out.push(o[key]); for (const v of Object.values(o)) findAll(v, key, out); }
-  return out;
-}
-// the JSON object that starts where `re` matches (e.g. ytInitialPlayerResponse = {…}) in a page's script
-function jsonAt(text, re) {
-  const m = re.exec(text); if (!m) return null;
-  const i = text.indexOf('{', m.index); let depth = 0, inStr = false;
-  for (let j = i; j < text.length; j++) {
-    const c = text[j];
-    if (inStr) { if (c === '\\') j++; else if (c === '"') inStr = false; continue; }
-    if (c === '"') inStr = true;
-    else if (c === '{') depth++;
-    else if (c === '}' && --depth === 0) { try { return JSON.parse(text.slice(i, j + 1)); } catch { return null; } }
-  }
-  return null;
-}
 const metaContent = (html, prop) => {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   return tidy(doc.querySelector(`meta[property="${prop}"],meta[name="${prop}"]`)?.getAttribute('content') || '');
@@ -256,33 +237,19 @@ function youtubeId(url) {
     return /^[\w-]{11}$/.test(id || '') ? id : '';
   } catch { return ''; }
 }
-// YouTube's own API (what its website and apps use); it only answers same-site requests, so it goes via a proxy that passes POSTs on
-async function innertube(endpoint, body) {
-  const url = 'https://www.youtube.com/youtubei/v1/' + endpoint + '?prettyPrint=false';
-  const r = await fetchT('https://corsproxy.io/?url=' + encodeURIComponent(url),
-    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 20000);
-  if (!r.ok) throw new Error(endpoint + ' HTTP ' + r.status);
-  return r.json();
-}
-// The transcript panel ("Show transcript") as returned by get_transcript
-function panelSegments(j) {
-  const segs = findAll(j, 'transcriptSegmentRenderer').map(s => ({
-    t: +s.startMs || 0, text: (s.snippet?.runs || []).map(r => r.text).join('') || s.snippet?.simpleText || ''
-  }));
-  const chapters = findAll(j, 'transcriptSectionHeaderRenderer').map(h => ({
-    t: +h.startMs || 0, title: tidy((h.snippet?.runs || h.sectionHeader?.sectionHeaderViewModel?.headline?.content && [{ text: h.sectionHeader.sectionHeaderViewModel.headline.content }] || []).map(r => r.text).join('') || h.snippet?.simpleText || '')
-  })).filter(c => c.title);
-  if (!segs.length) throw new Error('transcript panel was empty');
-  return { segs, chapters };
-}
+// YouTube only lists a video's captions for its apps, never for web pages (and the free public proxies
+// that used to pass the request on now want a paid key or are gone), so Milo asks through a small relay
+// the user runs on their own free Cloudflare account: relay/youtube-relay.js, set-up in the README.
+const relayUrl = params => { const u = new URL(S.ytRelay.trim()); for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v); return u.href; };
 // Caption tracks: prefer real subtitles in the spoken language, then English, then the automatic ones
 async function trackSegments(tracks) {
-  if (!tracks || !tracks.length) throw new Error('no caption tracks');
   const asr = tracks.find(t => t.kind === 'asr'), manual = tracks.filter(t => t.kind !== 'asr');
   const pick = manual.find(t => asr && t.languageCode === asr.languageCode) || manual.find(t => /^en/.test(t.languageCode)) || asr || manual[0];
   let base = pick.baseUrl.replace(/&fmt=[^&]*/, '');
   if (base.startsWith('/')) base = 'https://www.youtube.com' + base;
-  const body = await fetchAny(base + '&fmt=json3', { direct: false, check: t => t && t.trim().length > 20 });
+  const ok = t => t && t.trim().length > 20;
+  // caption files may be fetched from any site, so straight from YouTube first, then via the relay
+  const body = await fetchAny(base + '&fmt=json3', { proxies: [u => relayUrl({ caption: u })], check: ok });
   return { segs: parseCaptions(body) };
 }
 function parseCaptions(body) {
@@ -306,45 +273,30 @@ function descriptionChapters(desc) {
   return out.length >= 3 && out[0].t === 0 ? out : [];
 }
 async function viaYouTube(id) {
-  const url = 'https://www.youtube.com/watch?v=' + id, errs = [];
-  let page = '', pr = null, data = null;
+  const url = 'https://www.youtube.com/watch?v=' + id;
+  if (!S.ytRelay.trim()) throw userErr("YouTube only shares a video's captions with apps, not web pages, so Milo needs a small relay to get transcripts. Set up your own (free, about 5 minutes) under Settings → Advanced.");
+  let j;
   try {
-    page = await fetchAny(url + '&hl=en&has_verified=1&bpctr=9999999999', { direct: false, ms: 20000, check: t => /ytInitialPlayerResponse\s*=/.test(t) });
-    pr = jsonAt(page, /ytInitialPlayerResponse\s*=\s*\{/); data = jsonAt(page, /ytInitialData\s*=\s*\{/);
-  } catch (e) { errs.push('watch page: ' + e.message); }
-  const vd = pr?.videoDetails || {};
-  const meta = { title: vd.title, author: vd.author, desc: vd.shortDescription || '', secs: +vd.lengthSeconds || 0,
-    published: pr?.microformat?.playerMicroformatRenderer?.publishDate || '' };
-  const steps = [
-    async () => { // the "Show transcript" panel: what youtube.com itself shows
-      const params = data && findAll(data, 'getTranscriptEndpoint').map(x => x && x.params).find(Boolean);
-      if (!params) throw new Error('no transcript panel');
-      const ver = (page.match(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/) || [])[1] || '2.20250101.00.00';
-      return panelSegments(await innertube('get_transcript', { context: { client: { clientName: 'WEB', clientVersion: ver, hl: 'en' } }, params }));
-    },
-    async () => trackSegments(pr?.captions?.playerCaptionsTracklistRenderer?.captionTracks),
-    async () => { // ask as YouTube's Android app does, whose caption links need no extra tokens
-      const j = await innertube('player', { context: { client: { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 30, hl: 'en' } }, videoId: id });
-      const d = j.videoDetails || {};
-      if (!meta.title) Object.assign(meta, { title: d.title, author: d.author, desc: d.shortDescription || '', secs: +d.lengthSeconds || 0 });
-      return trackSegments(j?.captions?.playerCaptionsTracklistRenderer?.captionTracks);
-    }
-  ];
-  let got = null;
-  for (const s of steps) { try { got = await s(); if (got.segs.length) break; got = null; } catch (e) { errs.push(e.message); got = null; } }
-  if (!meta.title) {
-    try { const o = await fetchAny('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(url), { json: true }); meta.title = o.title; meta.author = o.author_name; } catch {}
+    const r = await fetchT(relayUrl({ v: id }), {}, 20000);
+    if (!r.ok) throw new Error('relay HTTP ' + r.status + ' ' + (await r.text()).slice(0, 200));
+    j = await r.json();
+  } catch (e) {
+    console.warn('YouTube relay:', e);
+    throw userErr("Couldn't reach your YouTube relay. Check its address under Settings → Advanced, then try again.");
   }
-  const base = { title: meta.title, author: meta.author || '', site: 'YouTube', url, published: meta.published, source: 'youtube' };
-  if (got) {
-    const chapters = got.chapters && got.chapters.length ? got.chapters : descriptionChapters(meta.desc);
-    const t = transcriptHtml(got.segs, { link: s => url + '&t=' + s + 's', chapters });
-    return { ...base, html: t.html, excerpt: t.excerpt };
+  const vd = j.videoDetails || {}, ps = j.playabilityStatus || {};
+  const tracks = j.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+  if (!tracks.length) {
+    if (ps.status && ps.status !== 'OK') throw userErr('YouTube wouldn’t share this video' + (ps.reason ? ' (“' + tidy(ps.reason) + '”)' : '') + '. If it plays fine on YouTube, try again in a minute.');
+    throw userErr("This video has no captions (not even automatic ones), so there's no transcript to save.");
   }
-  // No reader-service fallback here: for a video it returns the watch page (description and comments),
-  // not the transcript, and saving that as if it were the transcript is worse than saying it failed.
-  console.warn('YouTube transcript:', errs.join(' · '));
-  throw userErr("Couldn't get a transcript for this video. It may have no captions (not even automatic ones), or YouTube refused the request. Try again in a minute.");
+  let got;
+  try { got = await trackSegments(tracks); if (!got.segs.length) throw new Error('empty captions'); }
+  catch (e) { console.warn('YouTube captions:', e); throw userErr("Couldn't download this video's captions. Try again in a minute."); }
+  const chapters = descriptionChapters(vd.shortDescription);
+  const t = transcriptHtml(got.segs, { link: s => url + '&t=' + s + 's', chapters });
+  return { title: vd.title, author: vd.author || '', site: 'YouTube', url, published: j.microformat?.playerMicroformatRenderer?.publishDate || '',
+    source: 'youtube', html: t.html, excerpt: t.excerpt };
 }
 
 /* ---------- Podcasts: Apple Podcasts and Spotify episode links ---------- */
@@ -1036,13 +988,18 @@ async function renderSettings() {
     <details style="margin-top:20px"><summary>Advanced: fetching and transcripts</summary>
       <p class="hint">Articles are fetched with the free Jina Reader service, falling back to Firefox's Readability via a public proxy. If you save lots of articles and hit limits, paste a free Jina API key here.</p>
       <input class="in" id="sj" value="${esc(S.jinaKey)}" placeholder="jina_…" autocomplete="off" autocapitalize="off">
+      <label class="f" for="sy">YouTube relay (video transcripts)</label>
+      <p class="hint">YouTube only shares a video's captions with apps, not web pages, so Milo asks through a small relay that you own. Set it up once on a free Cloudflare account: tap <b>Copy relay code</b>, then follow “YouTube relay” in Milo's README. Paste the relay's address here.</p>
+      <input class="in" id="sy" value="${esc(S.ytRelay)}" placeholder="https://milo-youtube.….workers.dev" autocomplete="off" autocapitalize="off" inputmode="url">
+      <div class="row" style="margin-top:10px"><button class="btn" data-act="copyRelay">Copy relay code</button></div>
       <label class="f" for="sa">AssemblyAI key (podcast transcription)</label>
       <p class="hint">YouTube captions and transcripts that podcasts publish are free. Many podcasts publish none. For those, Milo can send the episode's audio link to AssemblyAI to transcribe it, with speakers marked. That needs your own key from assemblyai.com (pay as you go, roughly $0.15–0.40 per hour of audio, with free credit to start). Leave empty to skip.</p>
       <input class="in" id="sa" value="${esc(S.aaiKey)}" placeholder="Paste your AssemblyAI API key" autocomplete="off" autocapitalize="off">
     </details>
   </div>`;
+  if (!relayCode) fetch('./relay/youtube-relay.js').then(r => r.ok ? r.text() : '').then(t => { relayCode = t; }).catch(() => {});
   const bind = (id, key, fn = v => v) => { const el = $(id); el.onchange = () => { S[key] = fn(el.type === 'checkbox' ? el.checked : el.value); saveSettings(); toast('Saved'); }; };
-  bind('#sv', 'vault'); bind('#sf', 'folder'); bind('#st', 'tags'); bind('#so', 'overwrite'); bind('#sj', 'jinaKey'); bind('#sa', 'aaiKey', v => { setTimeout(checkPending, 0); return v.trim(); });
+  bind('#sv', 'vault'); bind('#sf', 'folder'); bind('#st', 'tags'); bind('#so', 'overwrite'); bind('#sj', 'jinaKey'); bind('#sy', 'ytRelay', v => v.trim()); bind('#sa', 'aaiKey', v => { setTimeout(checkPending, 0); return v.trim(); });
   $('#rf').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     try {
@@ -1056,6 +1013,7 @@ async function renderSettings() {
     } catch (err) { toast('Could not restore: ' + err.message, 4000); }
   };
 }
+let relayCode = ''; // relay/youtube-relay.js, loaded when Settings opens
 function displayControls() {
   const o = (k, v, l) => `<button class="${S[k] === v ? 'on' : ''}" data-act="set" data-k="${k}" data-v="${v}">${l}</button>`;
   return `<label class="f">Theme</label><div class="opts">${o('theme', 'auto', 'Auto')}${o('theme', 'light', 'Light')}${o('theme', 'sepia', 'Sepia')}${o('theme', 'dark', 'Dark')}</div>
@@ -1278,6 +1236,10 @@ const actions = {
     if (!(await shareFile(fileName(current) + '.md', buildMd(current)))) { downloadFile(fileName(current) + '.md', buildMd(current)); toast('Sharing not supported here, downloaded instead'); }
   },
   downloadMd: () => downloadFile(fileName(current) + '.md', buildMd(current)),
+  async copyRelay() {
+    if (!relayCode) return toast("Couldn't load the relay code. Check you're online and try again.", 3000);
+    toast(await copyText(relayCode) ? 'Relay code copied' : "Couldn't copy. Try again.", 2200);
+  },
   async backup() {
     const data = JSON.stringify({ app: 'margins', version: 2, exported: new Date().toISOString(), settings: S, articles: await dbAll() });
     const name = 'margins-backup-' + new Date().toISOString().slice(0, 10) + '.json';

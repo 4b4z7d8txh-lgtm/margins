@@ -45,10 +45,24 @@ If a site is paywalled or blocks readers, you can choose **Save link anyway** an
 
 Paste a **YouTube** link (any form: youtu.be, Shorts, the app's share link) or a **podcast episode** link from **Apple Podcasts** or **Spotify**. Milo saves the whole transcript as an article: paragraphs with a timestamp at the start of each one, chapter headings when the video has chapters, and speaker names when the podcast provides them. On YouTube transcripts the timestamps link to that moment in the video.
 
-- **YouTube:** uses the video's captions (real subtitles if there are any, otherwise YouTube's automatic ones). Videos with captions turned off can't be transcribed.
+- **YouTube:** uses the video's captions (real subtitles if there are any, otherwise YouTube's automatic ones). Videos with captions turned off can't be transcribed. This needs your own **YouTube relay**, a one-time set-up (see below).
 - **Podcasts:** Milo finds the show's RSS feed and uses the transcript the show publishes there. Many shows do; many don't. Spotify doesn't share transcripts, so for a Spotify link Milo looks up the same episode in the show's public feed.
 - **Podcasts with no transcript:** add an **AssemblyAI** key under *Settings → Advanced* and Milo will have the episode transcribed, with speakers marked. This costs roughly $0.15–0.40 per hour of audio (new accounts get free credit). The episode shows as *transcribing…* and fills in after a few minutes. It keeps going while Milo is closed.
 - Use the link to one **episode**, not the whole show.
+
+#### YouTube relay (one-time set-up, free)
+
+YouTube only tells its own apps which captions a video has, not web pages like Milo. So Milo asks through a tiny relay that runs on your own free Cloudflare account. It only talks to YouTube, keeps nothing, and costs nothing at personal use (Cloudflare's free plan allows 100,000 requests a day).
+
+1. In Milo, go to **Settings → Advanced** and tap **Copy relay code**.
+2. Sign up or log in at **dash.cloudflare.com** (the free plan is enough).
+3. Open **Workers & Pages** (under *Compute*) → **Create** → **Create Worker** (start from "Hello World"), name it e.g. `milo-youtube`, and tap **Deploy**.
+4. Tap **Edit code**, select all the code, paste the relay code over it, and tap **Deploy** again.
+5. Copy the worker's address (it looks like `https://milo-youtube.yourname.workers.dev`), and paste it into **YouTube relay** under *Settings → Advanced* in Milo.
+
+To check it, open the address in a browser: it should answer `{"ok":true,…}`. The code is also in this repository at `relay/youtube-relay.js`.
+
+Now and then YouTube refuses requests from servers ("Sign in to confirm you're not a bot"). Milo then says so; try again later, or use **Save link anyway**.
 
 ## 4. Highlighting
 
@@ -72,5 +86,5 @@ Each note has YAML front matter (title, author, source URL, dates, tags), your s
 ## Good to know
 
 - **Your data lives on your phone.** Use **Settings → Back up** now and then. The backup restores on any phone or browser.
-- **How articles are fetched:** the link you save goes to the free Jina Reader service (`r.jina.ai`), which returns the clean article text. If that fails, the app tries public proxies and runs Firefox's Reader View engine (Mozilla Readability) on the page. Only the link is sent; your highlights never leave the phone. YouTube captions are fetched through the same public proxies. If you've added an AssemblyAI key, only the episode's public audio link is sent to AssemblyAI. If you save a lot and hit the free limit, add a free Jina API key under Settings → Advanced.
+- **How articles are fetched:** the link you save goes to the free Jina Reader service (`r.jina.ai`), which returns the clean article text. If that fails, the app tries public proxies and runs Firefox's Reader View engine (Mozilla Readability) on the page. Only the link is sent; your highlights never leave the phone. For YouTube, the video's ID goes to your own relay (on your Cloudflare account), which asks YouTube for the captions. If you've added an AssemblyAI key, only the episode's public audio link is sent to AssemblyAI. If you save a lot and hit the free limit, add a free Jina API key under Settings → Advanced.
 - **Updating the app:** replace the files on GitHub or Netlify. The installed app picks up the new version the next time it opens online.
