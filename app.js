@@ -341,13 +341,8 @@ async function viaYouTube(id) {
     const t = transcriptHtml(got.segs, { link: s => url + '&t=' + s + 's', chapters });
     return { ...base, html: t.html, excerpt: t.excerpt };
   }
-  // last resort: the reader service, which can read some videos' captions; only accept something transcript-sized
-  try {
-    const r = await viaJina(url);
-    const words = new DOMParser().parseFromString(r.html, 'text/html').body.textContent.split(/\s+/).length;
-    if (words > Math.max(400, meta.secs * 1.2)) return { ...base, title: meta.title || r.title, html: r.html, excerpt: r.excerpt };
-    errs.push('reader service: no transcript');
-  } catch (e) { errs.push(e.message); }
+  // No reader-service fallback here: for a video it returns the watch page (description and comments),
+  // not the transcript, and saving that as if it were the transcript is worse than saying it failed.
   console.warn('YouTube transcript:', errs.join(' · '));
   throw userErr("Couldn't get a transcript for this video. It may have no captions (not even automatic ones), or YouTube refused the request. Try again in a minute.");
 }
