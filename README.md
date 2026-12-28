@@ -1,6 +1,6 @@
-# Milo: your own read-later app
+# Capture: your own read-later app
 
-Milo replaces the parts of Instapaper you use:
+Capture replaces the parts of Instapaper you use:
 
 - **Save** web articles (or pasted text, .md, .txt and .html files) to read later
 - **Save YouTube videos and podcast episodes as their full transcript**, to read (and highlight) like an article
@@ -31,38 +31,38 @@ Go to app.netlify.com/drop and drag this folder onto the page. You'll get a web 
 - **iPhone:** open the address in **Safari**, tap **Share → Add to Home Screen**.
 - **Android:** open it in **Chrome**, tap **⋮ → Install app** (or *Add to Home screen*).
 
-Always open Milo from the home-screen icon. On iPhone, the installed app keeps its own storage, separate from Safari.
+Always open Capture from the home-screen icon. On iPhone, the installed app keeps its own storage, separate from Safari.
 
 ## 3. Saving articles
 
-- **Android:** in Chrome (or any app), tap **Share → Milo**. The article downloads automatically.
-- **iPhone:** copy the link (Share → Copy), open Milo, tap **Save**, then paste the link into the box. It fetches and saves straight away. Swipe an article fully to the left to delete it.
+- **Android:** in Chrome (or any app), tap **Share → Capture**. The article downloads automatically.
+- **iPhone:** copy the link (Share → Copy), open Capture, tap **Save**, then paste the link into the box. It fetches and saves straight away. Swipe an article fully to the left to delete it.
 - **Anything else** (a book passage, PDF text, notes): tap **Save → Text or file**.
 
 If a site is paywalled or blocks readers, you can choose **Save link anyway** and paste the text in later.
 
 ### Videos and podcasts → transcripts
 
-Paste a **YouTube** link (any form: youtu.be, Shorts, the app's share link) or a **podcast episode** link from **Apple Podcasts** or **Spotify**. Milo saves the whole transcript as an article: paragraphs with a timestamp at the start of each one, chapter headings when the video has chapters, and speaker names when the podcast provides them. On YouTube transcripts the timestamps link to that moment in the video.
+Paste a **YouTube** link (any form: youtu.be, Shorts, the app's share link) or a **podcast episode** link from **Apple Podcasts** or **Spotify**. Capture saves the whole transcript as an article: paragraphs with a timestamp at the start of each one, chapter headings when the video has chapters, and speaker names when the podcast provides them. On YouTube transcripts the timestamps link to that moment in the video.
 
 - **YouTube:** uses the video's captions (real subtitles if there are any, otherwise YouTube's automatic ones). Videos with captions turned off can't be transcribed. This needs your own **YouTube relay**, a one-time set-up (see below).
-- **Podcasts:** Milo finds the show's RSS feed and uses the transcript the show publishes there. Many shows do; many don't. Spotify doesn't share transcripts, so for a Spotify link Milo looks up the same episode in the show's public feed.
-- **Podcasts with no transcript:** add an **AssemblyAI** key under *Settings → Advanced* and Milo will have the episode transcribed, with speakers marked. This costs roughly $0.15–0.40 per hour of audio (new accounts get free credit). The episode shows as *transcribing…* and fills in after a few minutes. It keeps going while Milo is closed.
+- **Podcasts:** Capture finds the show's RSS feed and uses the transcript the show publishes there. Many shows do; many don't. Spotify doesn't share transcripts, so for a Spotify link Capture looks up the same episode in the show's public feed.
+- **Podcasts with no transcript:** add an **AssemblyAI** key under *Settings → Advanced* and Capture will have the episode transcribed, with speakers marked. This costs roughly $0.15–0.40 per hour of audio (new accounts get free credit). The episode shows as *transcribing…* and fills in after a few minutes. It keeps going while Capture is closed.
 - Use the link to one **episode**, not the whole show.
 
 #### YouTube relay (one-time set-up, free)
 
-YouTube only tells its own apps which captions a video has, not web pages like Milo. So Milo asks through a tiny relay that runs on your own free Cloudflare account. It only talks to YouTube, keeps nothing, and costs nothing at personal use (Cloudflare's free plan allows 100,000 requests a day).
+YouTube only tells its own apps which captions a video has, not web pages like Capture. So Capture asks through a tiny relay that runs on your own free Cloudflare account. It only talks to YouTube, keeps nothing, and costs nothing at personal use (Cloudflare's free plan allows 100,000 requests a day).
 
-1. In Milo, go to **Settings → Advanced** and tap **Copy relay code**.
+1. In Capture, go to **Settings → Advanced** and tap **Copy relay code**.
 2. Sign up or log in at **dash.cloudflare.com** (the free plan is enough).
-3. Open **Workers & Pages** (under *Compute*) → **Create** → **Create Worker** (start from "Hello World"), name it e.g. `milo-youtube`, and tap **Deploy**.
+3. Open **Workers & Pages** (under *Compute*) → **Create** → **Create Worker** (start from "Hello World"), name it e.g. `capture-youtube`, and tap **Deploy**.
 4. Tap **Edit code**, select all the code, paste the relay code over it, and tap **Deploy** again.
-5. Copy the worker's address (it looks like `https://milo-youtube.yourname.workers.dev`), and paste it into **YouTube relay** under *Settings → Advanced* in Milo.
+5. Copy the worker's address (it looks like `https://capture-youtube.yourname.workers.dev`), and paste it into **YouTube relay** under *Settings → Advanced* in Capture.
 
 To check it, open the address in a browser: it should answer `{"ok":true,…}`. The code is also in this repository at `relay/youtube-relay.js`.
 
-Now and then YouTube refuses requests from servers ("Sign in to confirm you're not a bot"). Milo then says so; try again later, or use **Save link anyway**.
+Now and then YouTube refuses requests from servers ("Sign in to confirm you're not a bot"). Capture then says so; try again later, or use **Save link anyway**.
 
 ## 4. Highlighting
 

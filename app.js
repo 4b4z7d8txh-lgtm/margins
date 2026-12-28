@@ -1,4 +1,4 @@
-/* Milo — save, read clean, highlight, export to Obsidian.
+/* Capture — save, read clean, highlight, export to Obsidian.
    Everything is stored on the phone (IndexedDB). No account, no server of its own. */
 {
 'use strict';
@@ -238,7 +238,7 @@ function youtubeId(url) {
   } catch { return ''; }
 }
 // YouTube only lists a video's captions for its apps, never for web pages (and the free public proxies
-// that used to pass the request on now want a paid key or are gone), so Milo asks through a small relay
+// that used to pass the request on now want a paid key or are gone), so Capture asks through a small relay
 // the user runs on their own free Cloudflare account: relay/youtube-relay.js, set-up in the README.
 const relayUrl = params => { const u = new URL(S.ytRelay.trim()); for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v); return u.href; };
 // Caption tracks: prefer real subtitles in the spoken language, then English, then the automatic ones
@@ -274,7 +274,7 @@ function descriptionChapters(desc) {
 }
 async function viaYouTube(id) {
   const url = 'https://www.youtube.com/watch?v=' + id;
-  if (!S.ytRelay.trim()) throw userErr("YouTube only shares a video's captions with apps, not web pages, so Milo needs a small relay to get transcripts. Set up your own (free, about 5 minutes) under Settings → Advanced.");
+  if (!S.ytRelay.trim()) throw userErr("YouTube only shares a video's captions with apps, not web pages, so Capture needs a small relay to get transcripts. Set up your own (free, about 5 minutes) under Settings → Advanced.");
   let j;
   try {
     const r = await fetchT(relayUrl({ v: id }), {}, 20000);
@@ -428,7 +428,7 @@ async function viaPodcast(url) {
       const d = metaContent(page, 'og:description') + ' ' + metaContent(page, 'description');
       showName = (d.match(/episode from (.+?) on Spotify/i) || [])[1] || '';
     } catch {}
-    if (!ep.title || !showName) throw userErr("Couldn't read that Spotify episode. Spotify doesn't share transcripts, so Milo looks the show up elsewhere. Try the episode's Apple Podcasts link instead.");
+    if (!ep.title || !showName) throw userErr("Couldn't read that Spotify episode. Spotify doesn't share transcripts, so Capture looks the show up elsewhere. Try the episode's Apple Podcasts link instead.");
     ep.show = showName;
     const s = await fetchAny('https://itunes.apple.com/search?media=podcast&entity=podcast&limit=5&term=' + encodeURIComponent(showName), { json: true });
     const cands = (s.results || []).filter(r => r.feedUrl);
@@ -455,7 +455,7 @@ async function viaPodcast(url) {
   throw userErr('This episode has no published transcript. To transcribe episodes like this yourself, add an AssemblyAI key under Settings → Advanced.');
 }
 
-// Check on transcriptions that are still running (they carry on at AssemblyAI while Milo is closed)
+// Check on transcriptions that are still running (they carry on at AssemblyAI while Capture is closed)
 let pendingT = null, checking = false;
 async function checkPending() {
   clearTimeout(pendingT);
@@ -533,7 +533,7 @@ function findUrl(s) {
 const view = $('#view');
 let filter = 'unread', query = '', current = null;
 
-function setBar(left, title, right, plain) { $('#barLeft').innerHTML = left || ''; $('#barTitle').textContent = title || ''; $('#barTitle').classList.toggle('plain', !!plain); $('#barTitle').classList.toggle('brand', title === 'm.'); $('#barRight').innerHTML = right || ''; }
+function setBar(left, title, right, plain) { $('#barLeft').innerHTML = left || ''; $('#barTitle').textContent = title || ''; $('#barTitle').classList.toggle('plain', !!plain); $('#barTitle').classList.toggle('brand', title === 'C.'); $('#barRight').innerHTML = right || ''; }
 function setTab(name) { document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === name)); }
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
 
@@ -553,7 +553,7 @@ async function render() {
 /* ---------- Library ---------- */
 async function renderLibrary() {
   setTab('library'); current = null;
-  setBar('', 'm.', `<button class="ib" data-act="add" aria-label="Save a link">${I.plus}</button>`);
+  setBar('', 'C.', `<button class="ib" data-act="add" aria-label="Save a link">${I.plus}</button>`);
   const every = (await dbAll()).sort((a, b) => b.savedAt - a.savedAt);
   const all = every.filter(a => !a.deletedAt), bin = every.filter(a => a.deletedAt).sort((a, b) => b.deletedAt - a.deletedAt);
   const list = filter === 'deleted' ? bin : all.filter(a => filter === 'all' || (filter === 'unread' && !a.archived) || (filter === 'starred' && a.starred) || (filter === 'archive' && a.archived));
@@ -594,7 +594,7 @@ function itemHtml(a) {
 function emptyHtml(any) {
   if (any) return `<div class="empty"><h2>Nothing here</h2><p>No articles in this list yet.</p></div>`;
   return `<div class="empty"><h2>Your reading list is empty</h2>
-    <p>Tap <b>Save</b> and paste a link. On Android you can also share straight from Chrome to Milo once it's installed.</p>
+    <p>Tap <b>Save</b> and paste a link. On Android you can also share straight from Chrome to Capture once it's installed.</p>
     <p><button class="btn pri" data-act="add">Save your first article</button></p></div>`;
 }
 
@@ -619,7 +619,7 @@ async function renderReader(id, jumpTo) {
     <h1>${esc(a.title)}</h1>
     ${a.author ? `<p class="by">${esc(a.author)}</p>` : '<div style="height:14px"></div>'}
     ${a.html ? '<div id="content"></div>' : a.pending ? `<div class="empty" style="padding:24px 0"><h2><span class="spin" style="display:inline-block;vertical-align:-2px;margin-right:10px"></span>Transcribing…</h2>
-      <p>${S.aaiKey.trim() ? 'This usually takes a few minutes. It carries on while Milo is closed, and the transcript appears here when it’s ready.' : 'Add your AssemblyAI key under Settings → Advanced to finish this transcript.'}</p></div>` : `<div class="empty" style="padding:24px 0"><h2>Not downloaded yet</h2>
+      <p>${S.aaiKey.trim() ? 'This usually takes a few minutes. It carries on while Capture is closed, and the transcript appears here when it’s ready.' : 'Add your AssemblyAI key under Settings → Advanced to finish this transcript.'}</p></div>` : `<div class="empty" style="padding:24px 0"><h2>Not downloaded yet</h2>
       <p>The article text couldn't be fetched when it was saved (often a paywall or a site that blocks readers).</p>
       <div class="row"><button class="btn pri" data-act="refetch">Try again</button><button class="btn" data-act="pasteInto">Paste the text</button></div></div>`}
     <div class="endbar">
@@ -989,11 +989,11 @@ async function renderSettings() {
       <p class="hint">Articles are fetched with the free Jina Reader service, falling back to Firefox's Readability via a public proxy. If you save lots of articles and hit limits, paste a free Jina API key here.</p>
       <input class="in" id="sj" value="${esc(S.jinaKey)}" placeholder="jina_…" autocomplete="off" autocapitalize="off">
       <label class="f" for="sy">YouTube relay (video transcripts)</label>
-      <p class="hint">YouTube only shares a video's captions with apps, not web pages, so Milo asks through a small relay that you own. Set it up once on a free Cloudflare account: tap <b>Copy relay code</b>, then follow “YouTube relay” in Milo's README. Paste the relay's address here.</p>
-      <input class="in" id="sy" value="${esc(S.ytRelay)}" placeholder="https://milo-youtube.….workers.dev" autocomplete="off" autocapitalize="off" inputmode="url">
+      <p class="hint">YouTube only shares a video's captions with apps, not web pages, so Capture asks through a small relay that you own. Set it up once on a free Cloudflare account: tap <b>Copy relay code</b>, then follow “YouTube relay” in Capture's README. Paste the relay's address here.</p>
+      <input class="in" id="sy" value="${esc(S.ytRelay)}" placeholder="https://capture-youtube.….workers.dev" autocomplete="off" autocapitalize="off" inputmode="url">
       <div class="row" style="margin-top:10px"><button class="btn" data-act="copyRelay">Copy relay code</button></div>
       <label class="f" for="sa">AssemblyAI key (podcast transcription)</label>
-      <p class="hint">YouTube captions and transcripts that podcasts publish are free. Many podcasts publish none. For those, Milo can send the episode's audio link to AssemblyAI to transcribe it, with speakers marked. That needs your own key from assemblyai.com (pay as you go, roughly $0.15–0.40 per hour of audio, with free credit to start). Leave empty to skip.</p>
+      <p class="hint">YouTube captions and transcripts that podcasts publish are free. Many podcasts publish none. For those, Capture can send the episode's audio link to AssemblyAI to transcribe it, with speakers marked. That needs your own key from assemblyai.com (pay as you go, roughly $0.15–0.40 per hour of audio, with free credit to start). Leave empty to skip.</p>
       <input class="in" id="sa" value="${esc(S.aaiKey)}" placeholder="Paste your AssemblyAI API key" autocomplete="off" autocapitalize="off">
     </details>
   </div>`;
@@ -1004,7 +1004,7 @@ async function renderSettings() {
     const f = e.target.files[0]; if (!f) return;
     try {
       const data = JSON.parse(await f.text()); const arts = Array.isArray(data) ? data : data.articles;
-      if (!Array.isArray(arts)) throw new Error('not a Milo backup');
+      if (!Array.isArray(arts)) throw new Error('not a Capture backup');
       let n = 0; for (const a of arts) if (a && a.id && 'html' in a) { a.highlights = a.highlights || []; await dbPut(a); n++; }
       // settings are in backups from this version on; older backups have none, so current settings stay
       const set = data && !Array.isArray(data) && data.settings && typeof data.settings === 'object' ? data.settings : null;
@@ -1257,7 +1257,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id
 addEventListener('hashchange', render);
 (async () => {
   try { db = await openDB(); }
-  catch (e) { view.innerHTML = `<div class="empty"><h2>Storage unavailable</h2><p>${esc(e.message)}. Private browsing blocks storage — open Milo in a normal tab.</p></div>`; return; }
+  catch (e) { view.innerHTML = `<div class="empty"><h2>Storage unavailable</h2><p>${esc(e.message)}. Private browsing blocks storage — open Capture in a normal tab.</p></div>`; return; }
   try { await purgeDeleted(); } catch {}
   await render();
   checkPending(); // transcriptions started earlier

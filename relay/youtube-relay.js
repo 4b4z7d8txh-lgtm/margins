@@ -1,13 +1,13 @@
-// Milo YouTube relay: a Cloudflare Worker you deploy once, for free, to your own account.
+// Capture YouTube relay: a Cloudflare Worker you deploy once, for free, to your own account.
 //
-// Why: YouTube only tells apps (not web pages) which captions a video has, so Milo, a web app,
+// Why: YouTube only tells apps (not web pages) which captions a video has, so Capture, a web app,
 // asks this relay to ask for it. It does nothing else: it only talks to YouTube, never anywhere else,
 // and keeps nothing.
 //
 //   GET /?v=<video id>         the video's title, author and caption list (as YouTube's Android app sees them)
 //   GET /?caption=<url>        one caption file, if your phone can't download it from YouTube directly
 //
-// Set-up steps are in Milo's README, under "YouTube relay".
+// Set-up steps are in Capture's README, under "YouTube relay".
 
 const CLIENT = { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 30, hl: 'en' };
 const UA = 'com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip';
@@ -45,6 +45,6 @@ export default {
       return reply(await r.text(), r.status, r.headers.get('Content-Type') || 'text/plain; charset=utf-8');
     }
 
-    return reply({ ok: true, about: 'Milo YouTube relay. Use ?v=<video id>.' });
+    return reply({ ok: true, about: 'Capture YouTube relay. Use ?v=<video id>.' });
   }
 };
