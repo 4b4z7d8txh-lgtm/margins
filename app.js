@@ -533,7 +533,9 @@ function findUrl(s) {
 const view = $('#view');
 let filter = 'unread', query = '', current = null;
 
-function setBar(left, title, right, plain) { $('#barLeft').innerHTML = left || ''; $('#barTitle').textContent = title || ''; $('#barTitle').classList.toggle('plain', !!plain); $('#barTitle').classList.toggle('brand', title === 'C.'); $('#barRight').innerHTML = right || ''; }
+// The app icon's framed "C.", drawn in the current text colour so it follows the theme
+const BRAND = `<svg viewBox="108 108 296 296" role="img" aria-label="Capture"><path fill="none" stroke="currentColor" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" d="M126 178Q123 146 130 129Q156 123 178 127M334 128Q361 122 384 129Q389 156 386 178M386 334Q389 361 383 384Q356 389 334 386M178 385Q151 389 128 383Q123 356 127 334"/><text x="157" y="336" font-size="250" fill="currentColor">C.</text></svg>`;
+function setBar(left, title, right, plain) { $('#barLeft').innerHTML = left || ''; if (title === BRAND) $('#barTitle').innerHTML = BRAND; else $('#barTitle').textContent = title || ''; $('#barTitle').classList.toggle('plain', !!plain); $('#barTitle').classList.toggle('brand', title === BRAND); $('#barRight').innerHTML = right || ''; }
 function setTab(name) { document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === name)); }
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
 
@@ -553,7 +555,7 @@ async function render() {
 /* ---------- Library ---------- */
 async function renderLibrary() {
   setTab('library'); current = null;
-  setBar('', 'C.', `<button class="ib" data-act="add" aria-label="Save a link">${I.plus}</button>`);
+  setBar('', BRAND, `<button class="ib" data-act="add" aria-label="Save a link">${I.plus}</button>`);
   const every = (await dbAll()).sort((a, b) => b.savedAt - a.savedAt);
   const all = every.filter(a => !a.deletedAt), bin = every.filter(a => a.deletedAt).sort((a, b) => b.deletedAt - a.deletedAt);
   const list = filter === 'deleted' ? bin : all.filter(a => filter === 'all' || (filter === 'unread' && !a.archived) || (filter === 'starred' && a.starred) || (filter === 'archive' && a.archived));
