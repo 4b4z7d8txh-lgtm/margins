@@ -4,14 +4,7 @@ const assert = require('node:assert/strict');
 const { blank, stop } = require('./harness.js');
 const fx = require('./fixtures.js');
 
-const RELAY = 'https://capture-relay.me.workers.dev';
-const viaRelay = pages => (url, req) => { // behaves like relay/worker.js
-  const q = url.searchParams, want = q.get('url'), yt = q.get('yt');
-  if (yt) return pages['yt:' + yt] ?? { status: 502, body: { error: 'x' } };
-  if (!want) return { ok: true, name: 'capture-relay', version: 2 };
-  const a = pages[want]; if (a === undefined) return { status: 404, body: 'nope', headers: { 'x-final-url': want, 'x-original-type': 'text/html' } };
-  return { body: typeof a === 'string' ? a : JSON.stringify(a), headers: { 'content-type': 'text/plain', 'x-final-url': want, 'x-original-type': typeof a === 'string' ? 'text/html; charset=utf-8' : 'application/json' } };
-};
+const { RELAY, relay: viaRelay } = fx;
 async function save(url, net = {}, settings = {}) {
   const t = await blank({ net, settings });
   const r = await t.page.evaluate(async url => {

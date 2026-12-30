@@ -101,4 +101,15 @@ const noPanel = { responseContext: { visitorData: 'x' }, trackingParams: 'y' }; 
 const videoDate = { contents: { twoColumnWatchNextResults: { results: { results: { contents: [{ videoPrimaryInfoRenderer: { dateText: { simpleText: 'Premiered Nov 22, 2023' } } }] } } } } };
 const oembed = { title: 'Making paper by hand', author_name: 'Slow Workshop', thumbnail_url: 'https://i.ytimg.com/vi/Pap3rMaking/hqdefault.jpg' };
 
-module.exports = { substackPost, substackPage, substackMarkdown, substackBody, substackImage, blogPage, panel, noPanel, videoDate, oembed, LINES, CHAPTERS, COMMENT, para, photoId };
+// A pretend relay that behaves like relay/worker.js. `pages`: address → HTML (text) or data (object); 'yt:get_panel' and so on for YouTube
+const RELAY = 'https://capture-relay.me.workers.dev';
+const relay = pages => url => {
+  const q = url.searchParams, want = q.get('url'), yt = q.get('yt');
+  if (yt) return pages['yt:' + yt] ?? { status: 502, body: { error: 'x' } };
+  if (!want) return { ok: true, name: 'capture-relay', version: 2 };
+  const a = pages[want]; if (a === undefined) return { status: 404, body: 'nope', headers: { 'x-final-url': want, 'x-original-type': 'text/html' } };
+  if (typeof a === 'object' && a.status) return { ...a, headers: { 'x-final-url': want, 'x-original-type': 'text/html' } };
+  return { body: typeof a === 'string' ? a : JSON.stringify(a), headers: { 'content-type': 'text/plain', 'x-final-url': want, 'x-original-type': typeof a === 'string' ? 'text/html; charset=utf-8' : 'application/json' } };
+};
+
+module.exports = { RELAY, relay, substackPost, substackPage, substackMarkdown, substackBody, substackImage, blogPage, panel, noPanel, videoDate, oembed, LINES, CHAPTERS, COMMENT, para, photoId };

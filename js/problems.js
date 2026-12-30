@@ -13,6 +13,7 @@ const TEXT = {
   paywall: ['For subscribers only', 'This post is for paying subscribers', 'Open the original where you are signed in, copy the text, then paste it here.', ['open', 'paste']],
   preview: ['Only a preview', 'Only a preview is public', 'The rest is for subscribers.', ['open', 'paste']],
   type: ['Not a web page', 'This is a file, not a page', 'Capture can read web pages and most PDFs, but not this kind of file.', ['open', 'paste']],
+  full: ['Device is full', 'This device is out of space', 'There was no room to keep this article. Make room, or delete articles you no longer need, then try again.', ['retry']],
   'reader-key': ['Jina key not accepted', "Your Jina key doesn't work", 'It may be used up or mistyped. Change it or clear it in Settings, then try again.', ['key', 'retry']],
 
   'relay-needed': ['Needs your relay', 'One step left for YouTube', "YouTube only hands transcripts to its own site and apps. A small relay of your own, free and set up once, fetches them for you. This video is filled in by itself as soon as the relay is connected.", ['relay', 'retry', 'paste']],

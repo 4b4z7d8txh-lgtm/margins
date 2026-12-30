@@ -73,7 +73,7 @@ test('Backups: everything comes back, nothing newer is overwritten, nothing dang
   await t.close();
 });
 
-const RELAY = 'https://capture-relay.me.workers.dev';
+const { RELAY } = fx;
 const load = async t => t.page.evaluate(async () => {
   window.s = await import('/js/store.js'); window.q = await import('/js/queue.js'); window.S = await import('/js/settings.js');
   window.log = []; q.onDone((a, outcome, p) => log.push([a.id, outcome, p?.code || '']));

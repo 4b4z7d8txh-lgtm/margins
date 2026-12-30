@@ -56,7 +56,7 @@ export function toast(text, { ms = 2600, action = null } = {}) {
   }
   // a message must be seen while a sheet is open too, so it goes on top of everything each time
   try { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } catch {}
-  t.classList.add('show');
+  t.classList.toggle('act', !!action); t.classList.add('show');
   toastTimer = setTimeout(hideToast, action ? Math.max(ms, 6000) : ms);
 }
 export function hideToast() {
@@ -78,9 +78,10 @@ export function openSheet(html, { closed = null, label = '' } = {}) {
   sheet.scrollTop = 0; ($('[autofocus]', panel) || h)?.focus({ preventScroll: true });
   return panel;
 }
-export function closeSheet() { if (sheet.open) sheet.close(); }
+export function closeSheet() { if (sheet.open) { sheet.close(); finishSheet(); } }
 function finishSheet() { const fn = closing; closing = null; try { fn?.(); } catch (e) { console.error(e); } }
-sheet.addEventListener('close', () => { finishSheet(); panel.replaceChildren(); });
+// the browser reports a closed sheet a moment later, when the next one may be open already
+sheet.addEventListener('close', () => { if (sheet.open) return; finishSheet(); panel.replaceChildren(); });
 const outside = (box, e) => { const r = box.getBoundingClientRect(); return e.target === box && (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right); };
 sheet.addEventListener('click', e => { if (outside(sheet, e)) closeSheet(); });
 
@@ -144,5 +145,5 @@ export const iconButton = (act, label, icon, { cls = '', attrs = '' } = {}) =>
   `<button type="button" class="ib ${cls}" data-act="${act}" aria-label="${esc(label)}" title="${esc(label)}" ${attrs}>${icon}</button>`;
 export function autoGrow(t) {
   const fit = () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
-  t.addEventListener('input', fit); fit();
+  t.addEventListener('input', fit); t.addEventListener('grow', fit); fit();
 }

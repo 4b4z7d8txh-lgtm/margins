@@ -38,6 +38,11 @@ export function isoDate(value) {
   const p = n => String(n).padStart(2, '0');
   return local ? `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` : d.toISOString().slice(0, 10);
 }
+// "2025-04-06" → "6 April 2025", in the reader's own language
+export function longDate(iso) {
+  const [y, m, d] = String(iso || '').split('-').map(Number);
+  return y && m && d ? new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+}
 // The date on the wall where you are, not in Greenwich
 export function localDate(t = Date.now()) {
   const d = new Date(t), p = n => String(n).padStart(2, '0');
@@ -64,6 +69,9 @@ export function countWords(text) {
   return (rest.match(/[^\s]*[\p{L}\p{N}][^\s]*/gu) || []).length + Math.round(dense / 2);
 }
 export const readMins = words => Math.max(1, Math.round((words || 0) / 230));
+
+// For searching: "Café" is found by "cafe". Keeps the length, so a position found here fits the original.
+export const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
 
 // For comparing titles and quotes: lower case, letters and digits only
 export const plain = s => tidy(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

@@ -13,7 +13,7 @@ function serve(root = ROOT, port = 0) {
       if (!f.startsWith(root)) { a.writeHead(403); return a.end(); }
       fs.readFile(f, (e, d) => { if (e) { a.writeHead(404); return a.end('not here'); } a.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'text/plain', 'cache-control': 'max-age=600' }); a.end(d); });
     });
-    s.listen(port, 'localhost', () => resolve({ url: `http://localhost:${s.address().port}/`, close: () => s.close() }));
+    s.listen(port, 'localhost', () => resolve({ url: `http://localhost:${s.address().port}/`, close: () => { s.close(); s.closeAllConnections(); } }));
   });
 }
 
@@ -38,21 +38,65 @@ async function pretend(context, base, net, log = []) {
   return log;
 }
 
-let browser, site;
-async function start() { site ??= await serve(); browser ??= await chromium.launch(); return { browser, base: site.url }; }
-async function stop() { await browser?.close(); site?.close(); browser = site = null; }
+let running = null; // one browser and one server for all tests of a file, also when several start at once
+const start = () => (running ??= Promise.all([chromium.launch(), serve()]).then(([browser, site]) => ({ browser, site, base: site.url })));
+async function stop() { if (!running) return; const { browser, site } = await running; running = null; await browser.close(); site.close(); }
 
 // A page of the app (or a blank page on its address, for testing modules alone)
-async function open({ net = {}, path: at = '', device = 'iPhone 15 Pro', sw = false, settings = null, ...options } = {}) {
-  const { browser, base } = await start();
+async function open({ net = {}, path: at = '', device = 'iPhone 15 Pro', sw = false, settings = null, site = null, ...options } = {}) {
+  const { browser, base: own } = await start(), base = site || own;
   const context = await browser.newContext({ ...(device ? devices[device] : {}), serviceWorkers: sw ? 'allow' : 'block', ...options });
   const log = await pretend(context, base, net);
   if (settings) await context.addInitScript(s => { if (!localStorage.getItem('margins.settings')) localStorage.setItem('margins.settings', s); }, JSON.stringify(settings));
-  const page = await context.newPage(), errors = [];
+  const page = await context.newPage(), errors = []; page.setDefaultTimeout(5000);
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(base + at);
   return { page, context, base, log, errors, net, close: () => context.close() };
 }
 const blank = options => open({ ...options, path: 'blank' });
 
-module.exports = { open, blank, start, stop, serve, pretend, devices, ROOT, PIXEL };
+/* ---------- a person's hands ---------- */
+const modules = `Promise.all(['store', 'queue', 'settings'].map(n => import('/js/' + n + '.js'))).then(([store, queue, settings]) => ({ store, queue, settings }))`;
+// Run a function with the app's own modules: run(page, ({ store }) => store.articles().length)
+const run = (page, fn, arg) => page.evaluate(`${modules}.then(m => (${fn})(m, ${JSON.stringify(arg)}))`);
+// Until something is true on the page. Asked from outside: the app's security policy rightly stops tests from running code in it.
+async function until(page, fn, arg) {
+  const end = Date.now() + 5000;
+  for (;;) {
+    const v = await page.evaluate(fn, arg); if (v) return v;
+    if (Date.now() > end) throw new Error('never happened: ' + fn);
+    await page.waitForTimeout(25);
+  }
+}
+// Until nothing is being downloaded any more
+const settled = page => until(page, `${modules}.then(({ store, queue }) => !queue.downloading.size && store.articles().every(a => a.status !== 'queued' || a.retryAt))`);
+async function touch(page, points, { hold = 0 } = {}) {
+  const c = await page.context().newCDPSession(page), send = (type, p) => c.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [p] : [] });
+  await send('touchStart', points[0]); if (hold) await page.waitForTimeout(hold);
+  for (const p of points.slice(1)) { await send('touchMove', p); await page.waitForTimeout(8); }
+  await send('touchEnd'); await c.detach();
+}
+async function swipe(page, selector, left) {
+  const b = await page.locator(selector).first().boundingBox(), x = b.x + b.width - 20, y = b.y + 24;
+  await touch(page, Array.from({ length: 9 }, (_, i) => ({ x: x - left * i / 8, y })));
+}
+async function hold(page, selector) { const b = await page.locator(selector).first().boundingBox(); await touch(page, [{ x: b.x + 60, y: b.y + 24 }], { hold: 620 }); }
+// Select text in the article, from the first words to the last ones
+async function select(page, from, to = from) {
+  await page.evaluate(([from, to]) => {
+    const w = document.createTreeWalker(document.querySelector('#content'), NodeFilter.SHOW_TEXT), r = document.createRange(); let n, on = false;
+    while ((n = w.nextNode())) {
+      if (!on && n.data.includes(from)) { r.setStart(n, n.data.indexOf(from)); on = true; }
+      if (on && n.data.includes(to)) { r.setEnd(n, n.data.indexOf(to) + to.length); getSelection().removeAllRanges(); getSelection().addRange(r); return; }
+    }
+    throw new Error('not in the article: ' + from + ' … ' + to);
+  }, [from, to]);
+}
+// Paste for real: the way a browser hands over what was copied
+const paste = (page, selector, text, html = '') => page.evaluate(([selector, text, html]) => {
+  const el = document.querySelector(selector), d = new DataTransfer(); d.setData('text/plain', text); if (html) d.setData('text/html', html); el.focus();
+  if (!el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }))) return;
+  el.setRangeText(text, el.selectionStart, el.selectionEnd, 'end'); el.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste', data: text, bubbles: true }));
+}, [selector, text, html]);
+
+module.exports = { open, blank, run, until, settled, swipe, hold, select, paste, start, stop, serve, pretend, devices, ROOT, PIXEL };

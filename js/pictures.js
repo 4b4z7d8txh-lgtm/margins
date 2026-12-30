@@ -1,7 +1,7 @@
 // Pictures of saved articles, kept for reading offline. The service worker (sw.js) hands them out.
 
 import { S } from './settings.js';
-import { articles, get, getBody, remove } from './store.js';
+import { articles, get, getBody, remove, update } from './store.js';
 
 const CACHE = 'capture-images', MOST = 80;
 const ACCEPT = { Accept: 'image/avif,image/webp,image/*;q=0.9,*/*;q=0.5' };
@@ -27,8 +27,23 @@ export async function keepPictures(id) {
       }
     };
     await Promise.all([work(), work(), work()]);
+    await makeSmall(id, cache);
   } catch (e) { console.warn('pictures', e); }
   finally { busy.delete(id); }
+}
+
+// The list shows its own small version of the cover, so scrolling never has to handle full-size photos
+const SIDE = 276;
+async function makeSmall(id, cache) {
+  const a = get(id); if (!a?.thumb || a.small?.of === a.thumb) return;
+  const r = await cache.match(a.thumb, { ignoreVary: true }); if (!r || r.type === 'opaque') return;
+  try {
+    const img = await createImageBitmap(await r.blob()), side = Math.min(img.width, img.height); if (side < 40) return;
+    const c = document.createElement('canvas'), pen = c.getContext('2d'); c.width = c.height = Math.min(SIDE, side);
+    pen.fillStyle = '#fff'; pen.fillRect(0, 0, c.width, c.height); pen.imageSmoothingQuality = 'high';
+    pen.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, c.width, c.height); img.close();
+    await update(id, { small: { of: a.thumb, src: c.toDataURL('image/jpeg', 0.75) } });
+  } catch { /* a format this device can't read: the cover itself is shown */ }
 }
 
 // Delete articles for good, with the pictures no other article uses

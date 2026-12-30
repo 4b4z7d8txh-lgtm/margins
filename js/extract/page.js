@@ -117,7 +117,6 @@ async function withDefuddle(doc, url, contentSelector) {
 }
 async function withReadability(doc, url) {
   const Readability = await lib('readability');
-  const base = doc.createElement('base'); base.href = url; doc.head.prepend(base);
   const r = new Readability(doc, { charThreshold: 250, keepClasses: true }).parse();
   return r && { by: 'readability', html: r.content, title: r.title, author: r.byline, site: r.siteName, published: r.publishedTime };
 }

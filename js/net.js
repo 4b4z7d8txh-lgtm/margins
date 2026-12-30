@@ -11,7 +11,7 @@ import { S } from './settings.js';
 export class Problem extends Error {
   constructor(code, detail = '') { super(detail || code); this.name = 'Problem'; this.code = code; }
 }
-export const asProblem = e => (e instanceof Problem ? e : new Problem('unreachable', e?.message || String(e)));
+export const asProblem = e => (e instanceof Problem ? e : new Problem(e?.name === 'QuotaExceededError' ? 'full' : 'unreachable', e?.message || String(e)));
 
 /* ---------- one request ---------- */
 export async function request(url, { ms = 20000, signal, ...init } = {}) {

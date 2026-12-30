@@ -30,7 +30,7 @@ export function removeComments(root) {
 }
 
 export function prepare(doc, url) {
-  const base = baseOf(doc, url);
+  const base = baseOf(doc, url); doc.querySelectorAll('base').forEach(n => n.remove()); // every address is made complete below
   removeComments(doc);
   // <noscript> often holds the real image next to a lazy placeholder
   for (const ns of doc.querySelectorAll('noscript')) {
