@@ -38,8 +38,9 @@ export function isoDate(value) {
   const p = n => String(n).padStart(2, '0');
   return local ? `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` : d.toISOString().slice(0, 10);
 }
-export function today() {
-  const d = new Date(), p = n => String(n).padStart(2, '0');
+// The date on the wall where you are, not in Greenwich
+export function localDate(t = Date.now()) {
+  const d = new Date(t), p = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
