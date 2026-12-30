@@ -32,6 +32,7 @@ button{cursor:pointer}
 a{color:inherit}
 svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 h1,h2,h3{text-wrap:balance}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 [hidden]{display:none!important}
 #view{outline:0}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
@@ -90,7 +91,7 @@ body:not([data-page=read]) #ideaFab{display:none}
 .item.gone{transition:opacity .2s ease,transform .2s ease;opacity:0;transform:translateX(-30%)}
 .item a.open{display:grid;grid-template-columns:1fr auto;gap:0 14px;text-decoration:none}
 .item .src{display:flex;align-items:center;gap:6px;margin:0 0 3px;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.item h3{margin:0;font:600 18px/1.28 var(--serif);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.item h2{margin:0;font:600 18px/1.28 var(--serif);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .item .ex{margin:5px 0 0;color:var(--muted);font-size:14.5px;line-height:1.42;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .item .ex mark{background:var(--hl);color:var(--on-hl);border-radius:2px}
 .thumb{position:relative;width:92px;height:92px;border-radius:10px;overflow:hidden;background:var(--soft);align-self:start}
@@ -180,7 +181,9 @@ mark.hl.flash{outline:3px solid var(--hl);outline-offset:2px}
 .panel h2{font:700 30px/1.08 var(--hand);margin:0 0 6px;display:flex;align-items:center;gap:12px}
 .panel p{margin:0;color:var(--muted)}
 .panel .row{margin-top:16px}
-.panel .detail{margin-top:12px;font-size:13px}
+.panel .detail{margin-top:4px;font-size:13px}
+.panel .detail summary{padding:13px 0;margin-bottom:-13px;cursor:pointer}
+.panel .detail p{margin-top:10px}
 .endbar{display:grid;gap:10px;margin-top:40px;padding-top:22px;border-top:1px solid var(--line)}
 
 /* ---------- buttons, forms ---------- */
@@ -229,7 +232,7 @@ dialog::backdrop{background:rgba(0,0,0,.42)}
 dialog:focus,dialog h2:focus{outline:0}
 #sheet{position:fixed;inset:auto 0 var(--kb) 0;margin:0 auto;width:100%;max-width:720px;max-height:min(90dvh,calc(100dvh - var(--safe-t) - var(--kb) - 12px));overflow-y:auto;overscroll-behavior:contain;border-radius:20px 20px 0 0;padding:0 18px calc(22px + var(--safe-b));box-shadow:0 -8px 30px rgba(0,0,0,.25);transition:transform .2s ease}
 #sheet[open]{animation:up .24s cubic-bezier(.2,.8,.3,1)}
-#sheetGrab{position:sticky;top:0;z-index:2;display:block;width:calc(100% + 36px);margin:0 -18px;height:30px;border:0;background:var(--bg);touch-action:none;border-radius:20px 20px 0 0}
+#sheetGrab{position:sticky;top:0;z-index:2;display:block;width:calc(100% + 36px);margin:0 -18px;height:44px;margin-bottom:-14px;padding:0 0 14px;border:0;background:linear-gradient(var(--bg) 30px,transparent 0);touch-action:none;border-radius:20px 20px 0 0}
 #sheetGrab i{display:block;width:40px;height:5px;border-radius:3px;background:var(--muted);opacity:.45;margin:0 auto}
 #sheet h2{font:700 32px/1.05 var(--hand);margin:4px 0 6px}
 #sheet h2.plain{font:700 20px/1.25 var(--serif);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -257,7 +260,7 @@ dialog:focus,dialog h2:focus{outline:0}
 .qs{list-style:none;padding:0;margin:8px 0 0}
 .qs>li{padding:14px 0 6px;border-bottom:1px solid var(--line)}
 .qs blockquote{margin:0;padding-left:14px;border-left:4px solid var(--hl);font:17px/1.55 var(--serif);white-space:pre-line;overflow-wrap:anywhere}
-.qs a.go{display:block;text-decoration:none}
+.qs a.go{display:block;padding:9px 0;margin:-9px 0;text-decoration:none}
 .qs .n{margin:8px 0 0 18px;font-size:15px;white-space:pre-line;overflow-wrap:anywhere}
 .qs .n::before{content:"Note  ";font:700 19px/1 var(--hand);color:var(--muted)}
 .qs .idea{margin:0;display:grid;grid-template-columns:auto 1fr;gap:10px;white-space:pre-line;overflow-wrap:anywhere}
@@ -265,8 +268,8 @@ dialog:focus,dialog h2:focus{outline:0}
 .qa{display:flex;flex-wrap:wrap;gap:0 2px;margin:2px 0 0 8px;align-items:center}
 .qa a,.qa button{border:0;background:none;color:var(--muted);font-size:14px;padding:0 10px;min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
 .group{margin-top:24px}
-.group h3{font:600 19px/1.3 var(--serif);margin:0 0 3px}
-.group h3 a{text-decoration:none}
+.group h2{font:600 19px/1.3 var(--serif);margin:0 0 3px}
+.group h2 a{display:block;padding:10px 0;margin:-10px 0;text-decoration:none}
 .group .new{color:var(--ink);font-weight:600}
 details.more summary{cursor:pointer;font-weight:600;padding:12px 0;min-height:46px}
 pre.md{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;font:13px/1.55 var(--mono);max-height:50vh;overflow:auto;margin:0}
@@ -313,7 +316,7 @@ body[data-page=library] #toast{bottom:calc(var(--tabs) + 88px)}
   .fab{bottom:28px;right:max(28px,calc((100vw - 104px - 720px)/2 - 132px))}
   .fab.small{bottom:28px;right:max(28px,calc((100vw - 680px)/2 - 130px))}
   body[data-page=library] #toast{bottom:28px}
-  .item:hover h3{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+  .item:hover h2{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
   .btn:hover,.chip:hover,.mini:hover,.ib:hover{background:var(--soft)}
   .btn.pri:hover,.chip.on:hover{background:var(--accent);opacity:.88}
   .btn.fill-danger:hover{background:var(--danger);opacity:.9}

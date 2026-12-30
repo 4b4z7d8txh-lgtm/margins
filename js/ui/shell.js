@@ -33,9 +33,11 @@ export const BRAND = '<svg class="brandmark" viewBox="108 108 296 296" role="img
 export const spinner = '<span class="spin" aria-hidden="true"></span>';
 
 /* ================= top bar and tabs ================= */
-export function setBar({ left = '', title = '', right = '', hand = false } = {}) {
+// `main`: this title is the page's heading (screens that show an article have its title for that)
+export function setBar({ left = '', title = '', right = '', hand = false, main = false } = {}) {
   $('#barLeft').innerHTML = left; $('#barRight').innerHTML = right;
   const t = $('#barTitle'); t.className = hand ? 'hand' : '';
+  if (main) { t.setAttribute('role', 'heading'); t.setAttribute('aria-level', '1'); } else { t.removeAttribute('role'); t.removeAttribute('aria-level'); }
   if (title === BRAND) { t.className = 'brand'; t.innerHTML = BRAND; } else t.textContent = title;
 }
 export function setTab(name) {

@@ -18,7 +18,7 @@ let open = false, relay = { state: '' }, byHand = false;
 
 /* ================= the screen ================= */
 export function show([section] = []) {
-  open = true; setTab('settings'); setBar({ title: 'Settings', hand: true });
+  open = true; setTab('settings'); setBar({ title: 'Settings', hand: true, main: true });
   $('#view').innerHTML = `<div class="wrap">
     <h2 class="sec" id="s-relay">Relay</h2><div class="card" id="relay"></div>
 
@@ -33,7 +33,7 @@ export function show([section] = []) {
       ${choice('theme', 'Theme', [['auto', 'Auto'], ['light', 'Light'], ['sepia', 'Sepia'], ['dark', 'Dark']])}
       ${choice('font', 'Font', [['serif', '<span style="font-family:var(--serif)">Serif</span>'], ['sans', 'Sans']])}
       <p class="f" id="szl">Text size <small id="szv">${S.size}</small></p>
-      <div class="opts" role="group" aria-labelledby="szl"><button type="button" data-act="size" data-v="-1" aria-label="Smaller text">A−</button><button type="button" data-act="size" data-v="1" aria-label="Larger text" style="font-size:20px">A+</button></div>
+      <div class="opts" role="group" aria-labelledby="szl"><button type="button" data-act="size" data-v="-1">A−<span class="vh"> smaller</span></button><button type="button" data-act="size" data-v="1" style="font-size:20px">A+<span class="vh"> larger</span></button></div>
       <p id="sample" style="font:${S.size}px/1.6 var(--rfont);margin:14px 0 6px">This is how an article looks.</p>
       ${toggle('images', 'Show pictures', 'And keep them for reading offline')}
       ${toggle('stamps', 'Show times in transcripts', 'Tap a time to open the video there')}</div>

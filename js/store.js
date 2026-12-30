@@ -41,7 +41,7 @@ export const setMeta = (key, value) => tx(['meta'], 'readwrite', m => m.put({ ke
 /* ================= the library in memory ================= */
 const library = new Map(), listeners = new Set(), texts = new Map();
 const unwritten = new Map(); // article texts on their way to storage; a screen that is open wants them right now
-let textsReady = null;
+let textsReady = null, textsHere = false;
 export const articles = () => [...library.values()];
 export const get = id => library.get(id);
 export const findByUrl = url => { const key = sameKey(url); return articles().find(a => a.url && sameKey(a.url) === key); };
@@ -59,7 +59,7 @@ if (channel) channel.onmessage = async ({ data }) => {
   for (const id of data.ids) {
     const a = await tx(['articles'], 'readonly', s => s.get(id)).catch(() => null);
     if (a) library.set(id, a); else library.delete(id);
-    texts.delete(id); if (data.body) textsReady = null;
+    texts.delete(id); if (data.body) { textsReady = null; textsHere = false; }
   }
   tell({ ids: data.ids, elsewhere: true });
 };
@@ -119,8 +119,9 @@ const searchable = html => {
   return { raw, low: fold(raw) };
 };
 export function loadTexts() { // on the first search; kept up to date from then on
-  return textsReady ??= allBodies().then(list => { for (const b of list) texts.set(b.id, searchable(b.html)); }).catch(e => { textsReady = null; throw e; });
+  return textsReady ??= allBodies().then(list => { for (const b of list) texts.set(b.id, searchable(b.html)); textsHere = true; }).catch(e => { textsReady = null; throw e; });
 }
+export const textsLoaded = () => textsHere;
 const NOTHING = { raw: '', low: '' };
 export const textFor = id => texts.get(id) || NOTHING; // { raw, low: the same for searching }
 

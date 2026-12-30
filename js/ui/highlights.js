@@ -13,7 +13,7 @@ const at = { query: '', shown: STEP };
 let watch = null, total = 0;
 
 export function show() {
-  setTab('highlights'); setBar({ title: 'Highlights', hand: true });
+  setTab('highlights'); setBar({ title: 'Highlights', hand: true, main: true });
   $('#view').innerHTML = `<div class="wrap" style="padding-top:12px">
     <div class="find" id="find">${icons.search}<input id="hq" type="search" placeholder="Search highlights and notes" aria-label="Search highlights and notes" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></div>
     <div id="out"></div><p class="hint found" id="found" role="status" hidden></p><div id="groups"></div><div id="more"></div></div>`;
@@ -48,7 +48,7 @@ function draw() {
 }
 function group({ a, marks, ideas, note }, found) {
   const few = found ? marks : marks.slice(0, FEW), rest = marks.length - few.length;
-  return `<section class="group"><h3><a href="#/notes/${encodeURIComponent(a.id)}">${esc(a.title)}</a></h3>
+  return `<section class="group"><h2><a href="#/notes/${encodeURIComponent(a.id)}">${esc(a.title)}</a></h2>
     <p class="meta">${a.site ? `<span>${esc(a.site)}</span>` : ''}<span>${fmtDate(latest(a) || a.savedAt)}</span>${store.notesChanged(a) ? '<span class="new">New</span>' : ''}</p>
     ${note ? `<p class="n" style="margin:10px 0 0;white-space:pre-line">${esc(a.note.trim())}</p>` : ''}
     <ul class="qs">${ideas.map(i => ideaRow(a, i, { actions: false })).join('')}${few.map(h => markRow(a, h, { actions: false })).join('')}</ul>

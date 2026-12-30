@@ -26,7 +26,7 @@ const ORDER = {
 /* ================= the screen ================= */
 export function show() {
   setTab('library');
-  setBar({ title: BRAND, right: iconButton('sort', 'Sort the list', icons.sort) });
+  setBar({ title: BRAND, main: true, right: iconButton('sort', 'Sort the list', icons.sort) });
   $('#view').innerHTML = `<div class="wrap">
     <div class="chips" role="group" aria-label="Lists"></div>
     <div id="notice"></div>
@@ -50,11 +50,12 @@ export function showNew() {
 export function leave() { watch?.disconnect(); watch = null; look.cancel(); }
 export function changed() { gesture.after(() => { if (watch) draw(); }); }
 const look = debounce(async () => {
-  if (fold(at.query).length > 2) await store.loadTexts().catch(() => {});
-  if (watch) draw();
+  const deeper = fold(at.query).trim().length > 2 && !store.textsLoaded();
+  if (watch) draw(deeper); // titles and notes at once; the articles themselves take a moment the first time
+  if (deeper) { await store.loadTexts().catch(() => {}); if (watch) draw(); }
 }, 120);
 
-function draw() {
+function draw(searching = false) {
   const all = store.articles(), counts = Object.fromEntries(LISTS.map(([k]) => [k, all.filter(inList[k]).length]));
   const q = words(at.query), bin = at.filter === 'deleted';
   $('.chips').hidden = !all.length; $('.chips').innerHTML = LISTS.filter(([k]) => k !== 'deleted' || counts.deleted || bin).map(([k, name]) =>
@@ -66,9 +67,9 @@ function draw() {
   const list = all.filter(q.length ? a => !a.deletedAt === !bin && matches(a, q) : inList[at.filter])
     .sort(bin ? (a, b) => b.deletedAt - a.deletedAt : ORDER[S.sort]?.[1] || ORDER.new[1]);
   total = list.length;
-  $('#found').hidden = !q.length; if (q.length) $('#found').textContent = total ? plural(total, 'article') + ' found' : '';
+  $('#found').hidden = !q.length; if (q.length) $('#found').textContent = searching ? 'Searching the articles…' : total ? plural(total, 'article') + ' found' : '';
   fill($('#list'), list.slice(0, at.shown), q);
-  $('#none').innerHTML = total ? '' : q.length ? empty('Nothing found', 'No article has all of those words, in its title, your notes or its text.') : nothing(counts);
+  $('#none').innerHTML = total || searching ? '' : q.length ? empty('Nothing found', 'No article has all of those words, in its title, your notes or its text.') : nothing(counts);
 }
 
 function notice(all, bin, counts) {
@@ -128,7 +129,7 @@ function row(a, q) {
   const text = q.length && passage(a, q) || esc(a.excerpt);
   return `<button type="button" class="swdel" data-act="delete" data-id="${id}" tabindex="-1" aria-hidden="true">${a.deletedAt ? 'Delete<br>for good' : 'Delete'}</button>
     <div class="slide"><a class="open" href="#/read/${encodeURIComponent(a.id)}"${a.deletedAt ? ` data-act="menu" data-id="${id}"` : ''}>
-      <div><p class="src">${esc(a.site || 'Your text')}</p><h3>${esc(a.title)}</h3>${text ? `<p class="ex">${text}</p>` : ''}</div>
+      <div><p class="src">${esc(a.site || 'Your text')}</p><h2>${esc(a.title)}</h2>${text ? `<p class="ex">${text}</p>` : ''}</div>
       ${a.thumb && S.images ? `<span class="thumb ${esc(a.source)}"><img src="${esc(a.small?.of === a.thumb ? a.small.src : a.thumb)}" alt="" loading="lazy" decoding="async">${kind}</span>` : ''}</a>
       <div class="foot"><div class="meta">${facts.filter(Boolean).join('')}</div><div class="acts">${buttons}</div></div>
       ${a.progress > 0.02 && a.progress <= 0.97 && a.status === 'ready' ? `<div class="prog"><i style="width:${Math.round(a.progress * 100)}%"></i></div>` : ''}</div>`;

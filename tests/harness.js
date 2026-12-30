@@ -5,13 +5,14 @@ const { chromium, devices } = require('playwright');
 const ROOT = path.join(__dirname, '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.woff2': 'font/woff2' };
 
-function serve(root = ROOT, port = 0) {
+// `github`: answer like GitHub Pages, which dates every file; the service worker looks at that
+function serve(root = ROOT, port = 0, { github = false } = {}) {
   return new Promise(resolve => {
     const s = http.createServer((q, a) => {
       let f = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (f.endsWith(path.sep)) f += 'index.html';
       if (q.url === '/blank') { a.writeHead(200, { 'content-type': 'text/html' }); return a.end('<!doctype html><title>blank</title>'); }
       if (!f.startsWith(root)) { a.writeHead(403); return a.end(); }
-      fs.readFile(f, (e, d) => { if (e) { a.writeHead(404); return a.end('not here'); } a.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'text/plain', 'cache-control': 'max-age=600' }); a.end(d); });
+      fs.readFile(f, (e, d) => { if (e) { a.writeHead(404); return a.end('not here'); } a.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'text/plain', 'cache-control': 'max-age=600', ...(github ? { server: 'GitHub.com', 'last-modified': fs.statSync(f).mtime.toUTCString() } : {}) }); a.end(d); });
     });
     s.listen(port, 'localhost', () => resolve({ url: `http://localhost:${s.address().port}/`, close: () => { s.close(); s.closeAllConnections(); } }));
   });
@@ -63,7 +64,7 @@ const run = (page, fn, arg) => page.evaluate(`${modules}.then(m => (${fn})(m, ${
 async function until(page, fn, arg) {
   const end = Date.now() + 5000;
   for (;;) {
-    const v = await page.evaluate(fn, arg); if (v) return v;
+    const v = await page.evaluate(fn, arg).catch(e => { if (!/context was destroyed|navigation/i.test(e.message)) throw e; }); if (v) return v;
     if (Date.now() > end) throw new Error('never happened: ' + fn);
     await page.waitForTimeout(25);
   }
