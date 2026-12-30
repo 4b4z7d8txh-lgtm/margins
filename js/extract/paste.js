@@ -3,7 +3,7 @@
 import { lib } from '../libs.js';
 import { Problem } from '../net.js';
 import { squash, parseDoc, isoDate, countWords, cut } from '../util.js';
-import { finish, prepare } from './clean.js';
+import { finish, prepare, anchorsOf } from './clean.js';
 import { fromHtml } from './index.js';
 import { parsePasted, parseCaptions, transcriptHtml } from './transcript.js';
 import { plainText } from './page.js';
@@ -27,8 +27,8 @@ async function read(text, html, file, url, title) {
   if (lines && (!html || youtubeId(url))) { const id = youtubeId(url); return transcriptHtml(lines, { link: id ? t => `${youtubeUrl(id)}&t=${t}s` : null }); }
 
   if (html) {
-    const doc = parseDoc(html); await keepPictures(doc); prepare(doc, url || NOWHERE);
-    const out = await finish(doc.body.innerHTML, { url, title, lead: false });
+    const doc = parseDoc(html), anchors = anchorsOf(doc); await keepPictures(doc); prepare(doc, url || NOWHERE);
+    const out = await finish(doc.body.innerHTML, { url, title, lead: false, anchors });
     if (out.words >= countWords(text) * 0.6) return out;
   }
   if (PAGE.test(text)) {

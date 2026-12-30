@@ -81,6 +81,65 @@ test('An ordinary article: pictures, table and code in; comments, menus and bann
   assert.match(a.html, /learns more from banks/); assert.ok(!a.html.includes('pixel.gif'));
   assert.equal(a.thumb, 'https://meander.example/media/river-cover.jpg');
 });
+// An ordinary page around whatever is being tested
+const story = (inside, { title = 'A long story about soil' } = {}) => `<!DOCTYPE html><html><head><title>${title}</title></head><body><header><nav><a href="/">Home</a><a href="/about">About</a></nav></header><main><article><h1>${title}</h1>${inside}</article></main><footer>© 2025 Soil Media. All rights reserved.</footer></body></html>`;
+const paras = (...topics) => topics.map(t => `<p>${fx.para(t)}</p>`).join('');
+async function extract(pages) {
+  const t = await blank(), out = await t.page.evaluate(async pages => { const { fromHtml } = await import('/js/extract/index.js'); return Promise.all(pages.map(async p => (await fromHtml(p, 'https://soil.example/story')).html)); }, pages);
+  await t.close(); return out;
+}
+const letters = h => text(h).replace(/&\w+;/g, ' ').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+test('Chapters stay, whatever they are called', async () => {
+  const names = ['Next steps', 'Key takeaways', 'Error handling', 'Popular misconceptions', 'Related work', 'Discussion', 'Comments', 'Recommended settings', 'Header files', 'Share cropping', 'Dropdown menus', 'Sidebar', 'Social life', 'Metadata', 'Conclusion'], id = s => s.toLowerCase().replace(/\W+/g, '-');
+  const forms = [s => `<h2 id="${id(s)}">${s}</h2>${paras(s + ' one', s + ' two')}`, s => `<section id="${id(s)}"><h2>${s}<a class="headerlink" href="#${id(s)}">¶</a></h2>${paras(s + ' one', s + ' two')}</section>`, s => `<div class="section" id="${id(s)}"><h2>${s}</h2>${paras(s + ' one', s + ' two')}</div>`, s => `<h2><span class="mw-headline" id="${s.replace(/ /g, '_')}">${s}</span></h2>${paras(s + ' one', s + ' two')}`];
+  for (const html of await extract(forms.map(f => story(paras('opening') + names.map(f).join(''))))) for (const s of names) { assert.ok(html.includes(`>${s}</h2>`), `heading "${s}"`); assert.ok(letters(html).includes(letters(`from ${s} one in`)) && letters(html).includes(letters(`from ${s} two in`)), `text of "${s}"`); }
+});
+
+test('The first and the last sentence stay, also short ones and ones with a date', async () => {
+  const first = ['On January 6, 2021, a crowd gathered in front of the building.', 'LONDON, March 3, 2024 — The government said on Sunday that it would act.', 'I was born on 3 May 1980 in a small town by the sea.', 'It rained.', 'By Friday, the town was empty.', 'Subscribe to a belief and it will shape you.', 'Read more books, my father told me.'];
+  const last = ['<h2>Conclusion</h2><p>Dig less and wait more.</p>', '<h2>Wrapping up</h2><p>That is what I learned.</p><p>Thanks for reading.</p>', '<h2>Credits</h2><p>The drawings are by Mara Lind.</p>', '<h2>What about clay?</h2><p>Clay needs sand.</p><h2>And sand?</h2><p>Sand needs clay.</p>', '<p>So remember:</p><ul><li>Dig less.</li><li>Wait more.</li></ul>', '<p>The whole script:</p><pre><code>water(plants);</code></pre>', '<p>P.S. The dog came back.</p>', '<table><tr><th>Month</th><th>Rain</th></tr><tr><td>May</td><td>40 mm</td></tr></table>'];
+  const body = paras('weeds', 'worms') + '<h2>The rain</h2>' + paras('rain', 'roots', 'frost'), out = await extract([...first.map(s => story(`<p>${s}</p>${body}`)), ...last.map(s => story(body + s))]);
+  first.forEach((s, i) => assert.ok(letters(out[i]).startsWith(letters(s)), s)); last.forEach((s, i) => assert.ok(letters(out[first.length + i]).endsWith(letters(s)), s));
+});
+
+test('What follows an article does not get in', async () => {
+  const after = { related: '<h2>Related articles</h2><ul><li><a href="/a">Ten ways to dig DROPME</a></li><li><a href="/b">Compost DROPME</a></li></ul>', newsletter: '<div class="cta"><h3>Get the newsletter</h3><p>Sign up for our newsletter and get DROPME every Sunday.</p><form><input type="email"><button>Join</button></form></div>',
+    author: '<div class="author-box"><p>DROPME is a writer who lives by the sea. <a href="https://twitter.com/x">Twitter</a></p></div>', share: '<div class="share"><span>Share DROPME</span><a href="https://facebook.com/sharer">Facebook</a></div>', legal: '<p class="copyright">© 2025 DROPME Media. All rights reserved.</p>', stories: '<section><h2>More from the garden</h2><article><h3><a href="/c">How to water DROPME</a></h3><p>Water is heavy and slow.</p></article></section>',
+    thread: `<section id="discussion"><h2>3 comments</h2><div><b>Ann</b> <span>2 days ago</span><p>DROPME ${fx.COMMENT}</p><a href="#r">Reply</a></div></section>`, loose: `<h3 id="comments">Comments</h3><div class="comment"><b>Ann</b><p>DROPME ${fx.COMMENT}</p></div><div class="comment"><b>Bob</b><p>DROPME ${fx.COMMENT}</p></div>` };
+  const out = await extract(Object.values(after).map(s => story(paras('weeds', 'worms', 'rain', 'roots', 'frost') + s)));
+  Object.keys(after).forEach((k, i) => { assert.ok(!/dropme/i.test(out[i]), k); assert.ok(letters(out[i]).endsWith(letters(fx.para('frost'))), `${k}: ends with the article`); });
+});
+
+test('Adverts, sign-up boxes and "read also" between the paragraphs do not get in', async () => {
+  const out = ['<div class="x1"><h2>Join the list DROPME</h2><p>Get my letters every Sunday, DROPME.</p><form><input type="email"><button>Join</button></form></div>', '<gu-island name="EmailSignUp"><h2>Sign up to First Edition DROPME</h2><p>Our morning email breaks down the key stories of the day DROPME.</p></gu-island>',
+    '<p><strong>READ MORE: <a href="/a">Ten ways to dig DROPME</a></strong></p>', '<p><strong>Lesen Sie auch: <a href="/a">Zehn Arten zu graben DROPME</a></strong></p>', '<h4>More on this story</h4><ul><li><a href="/a">Ten ways to dig DROPME</a></li><li><a href="/b">Compost at home DROPME</a></li></ul>',
+    '<div class="x1"><span>Recommended</span><a href="/a"><img src="https://img.example.com/teaser.jpg" width="300" height="200"><h3>Ten ways to dig DROPME</h3></a></div>', '<div class="x1"><h3>Download our app DROPME</h3><p>Read the news wherever you are DROPME.</p><a href="https://apps.apple.com/app/id1">App Store</a></div>', '<p><a href="/nl"><em>Click here to subscribe to our newsletter DROPME</em></a></p>'];
+  const keep = ['<p>See also: <a href="/a">The guide to digging KEEPME</a></p>', '<p>Read more: <a href="https://journal.example/clay">The study itself KEEPME</a></p>', '<p>Read more: <a href="/files/report.pdf">The full report KEEPME</a></p>', '<p>Read more books, my father told me, and KEEPME you will never be alone.</p>', '<p>I have written about this before, in <a href="/a">my long story about clay KEEPME</a>.</p>',
+    '<section id="subscribe"><h2>Subscribe</h2><p>To listen to a channel, call the function KEEPME.</p><pre><code>client.subscribe("news");</code></pre></section>', '<section><h2>Related work</h2><p>Lind (2019) measured the same field and KEEPME found no change after four years.</p></section>',
+    '<h3>Books I used</h3><ul><li><a href="https://books.example/1">The Living Soil KEEPME</a></li><li><a href="https://books.example/2">Roots and Rain KEEPME</a></li></ul>', '<p>“Subscribe?” KEEPME she asked.</p>', '<p>Write to <a href="mailto:soil@example.org">soil@example.org</a> to get a sample KEEPME.</p>', '<p>Thanks for reading so far KEEPME; the hard part comes now.</p>'];
+  const got = await extract([...out, ...keep].map(s => story(paras('weeds', 'worms') + s + paras('rain', 'roots', 'frost'))));
+  out.forEach((s, i) => assert.ok(!/DROPME|teaser|More on this|Recommended|App Store/.test(got[i]), s)); keep.forEach((s, i) => assert.equal(got[out.length + i].split('KEEPME').length, s.split('KEEPME').length, s));
+  for (const html of got) for (const p of ['weeds', 'worms', 'rain', 'roots', 'frost']) assert.ok(letters(html).includes(letters(fx.para(p))), p);
+});
+
+test('The picture above the title, the title without the site\'s name, and the right date', async () => {
+  const t = await blank(), cover = 'https://img.example.com/field-cover.jpg', other = 'https://img.example.com/first-inside.jpg', body = `<p>On January 6, 2021, a crowd gathered in front of the building and nobody knew what would happen next.</p><figure><img src="${other}" width="900" height="600"></figure>${paras('weeds', 'worms', 'rain')}`;
+  const page = (above, head = '') => `<!DOCTYPE html><html><head><title>Soil – Wikipedia</title><meta property="og:image" content="${cover}">${head}</head><body><main><article><header><h1>Soil</h1>${above}</header><section>${body}</section></article></main></body></html>`;
+  const [shown, only, dated] = await t.page.evaluate(async pages => { const { fromHtml } = await import('/js/extract/index.js'); return Promise.all(pages.map(p => fromHtml(p, 'https://en.wikipedia.org/wiki/Soil'))); },
+    [page(`<figure><img src="${cover}?w=1200" width="1200" height="800"><figcaption>The field in May</figcaption></figure>`), page(''), page('<p class="date">February 3, 2025</p>')]);
+  await t.close();
+  assert.equal(shown.title, 'Soil'); assert.equal(shown.published, '', 'the date in the story is not the date of the article'); assert.equal(dated.published, '2025-02-03');
+  assert.deepEqual(images(shown.html).map(p => p.split('?')[0]), [cover, other], 'both pictures, the cover first'); assert.match(shown.html, /<figcaption>The field in May<\/figcaption>/);
+  assert.deepEqual(images(only.html), [other], 'a cover that only search engines see is not added when the text opens with a picture');
+});
+
+test('Notes, footnotes and links within a manual', async () => {
+  const [html] = await extract([story(`${paras('weeds')}<p>Powers use two stars <a class="footnote-reference brackets" href="#id3" id="id1" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a>. See <a href="#next-steps">what comes next</a>.</p><aside class="note"><p>You need a spade for this part of the work.</p></aside>${paras('worms', 'rain')}<section id="next-steps"><h2>Next steps</h2>${paras('roots')}</section><aside class="footnote brackets" id="id3" role="doc-footnote"><span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id1">1</a><span class="fn-bracket">]</span></span><p>Except on clay.</p></aside>`)]);
+  const mark = html.match(/<sup[^>]*><a data-to="([^"]+)">1<\/a><\/sup>/); assert.ok(mark, 'the number in the text'); assert.match(html, new RegExp(`<li data-key="${mark[1]}">Except on clay\\.`)); assert.match(html, /<blockquote>\s*<p>You need a spade/);
+  const link = html.match(/<a data-to="([^"]+)">what comes next<\/a>/); assert.ok(link, 'the link within the page'); assert.match(html, new RegExp(`<h2 data-key="${link[1]}">Next steps`));
+});
+
 test('Robot checks and empty pages are never saved as articles', async () => {
   const wall = '<html><head><title>Just a moment...</title></head><body><p>Enable JavaScript and cookies to continue</p></body></html>';
   const r = await save('https://walled.example/story', { '*': url => (url.hostname === 'r.jina.ai' ? { code: 200, data: { html: wall, content: 'Just a moment...' } } : { body: wall }) });

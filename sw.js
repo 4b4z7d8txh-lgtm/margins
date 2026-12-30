@@ -6,7 +6,7 @@ const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/boot.js', 'js/export.js', 'js/highlights.js', 'js/libs.js', 'js/main.js', 'js/net.js', 'js/pictures.js',
   'js/problems.js', 'js/queue.js', 'js/settings.js', 'js/store.js', 'js/util.js',
-  'js/extract/clean.js', 'js/extract/images.js', 'js/extract/index.js', 'js/extract/markdown.js', 'js/extract/page.js', 'js/extract/paste.js',
+  'js/extract/clean.js', 'js/extract/edges.js', 'js/extract/images.js', 'js/extract/index.js', 'js/extract/markdown.js', 'js/extract/page.js', 'js/extract/paste.js',
   'js/extract/podcast.js', 'js/extract/substack.js', 'js/extract/transcript.js', 'js/extract/url.js', 'js/extract/youtube.js',
   'js/ui/act.js', 'js/ui/add.js', 'js/ui/gestures.js', 'js/ui/highlights.js', 'js/ui/library.js', 'js/ui/notes.js',
   'js/ui/reader.js', 'js/ui/settings.js', 'js/ui/shell.js',

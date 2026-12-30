@@ -66,6 +66,8 @@ Use the link of one episode, not of the whole show.
 
 Select a passage and choose **Highlight** or **Highlight + note**. Tap a highlight to edit its note, copy it or remove it. **Idea** keeps a thought of your own next to the article.
 
+With a keyboard: select text, then press **H** to highlight it or **N** to add a note. **I** opens an idea.
+
 The pencil at the top of an article opens its notes: your summary, ideas and highlights, and a preview of the file. The **Highlights** tab has everything you ever marked, with a search.
 
 ## Export

@@ -6,6 +6,7 @@
 import { lib } from '../libs.js';
 import { parseDoc, squash, plain, countWords, host, cut } from '../util.js';
 import { settleImage, sameImage, poorCover } from './images.js';
+import { trimEdges, removePromos, furniture, linked } from './edges.js';
 
 const absolute = (href, base) => { try { return new URL(href, base).href; } catch { return ''; } };
 export const baseOf = (doc, url) => absolute(doc.querySelector('base[href]')?.getAttribute('href') || '', url) || url;
@@ -13,25 +14,76 @@ export const baseOf = (doc, url) => absolute(doc.querySelector('base[href]')?.ge
 /* ================= before extraction ================= */
 
 // Reader comments, reply forms and discussion threads, by the names the common systems give them
-const COMMENTS = ['#comments', '#comment-section', '#comments-section', '#respond', '#disqus_thread', '#disqus-comments', '#livefyre-comments',
-  '#coral_thread', '#coral-container', '#isso-thread', '#utterances', '#giscus', '#commento', '#remark42', '#hyvor-talk-view', '#cusdis_thread', '#webmentions', '#discussion',
+const COMMENTS = ['#comment-section', '#comments-section', '#respond', '#disqus_thread', '#disqus-comments', '#livefyre-comments',
+  '#coral_thread', '#coral-container', '#isso-thread', '#utterances', '#giscus', '#commento', '#remark42', '#hyvor-talk-view', '#cusdis_thread', '#webmentions',
   '.comments', '.comments-area', '.comments-section', '.comment-section', '.comments-list', '.comment-list', '.commentlist', '.comments-wrapper', '.comments-container',
-  '.comment-respond', '.comments-page', '.article-comments', '.post-comments', '.entry-comments', '.user-comments', '.reader-comments', '.responses', '.webmentions',
+  '.comment-respond', '.comments-page', '.article-comments', '.post-comments', '.entry-comments', '.user-comments', '.reader-comments', '.webmentions',
   '.utterances', '.giscus', '.fb-comments', '.fyre', '.disqus', '[data-spotim-module]', '[data-testid="comments"]', '[data-component="comments"]', '[data-area="comments"]',
-  '#comentarios', '.comentarios', '.lista-comentarios', '#commentaires', '.commentaires', '#kommentare', '.kommentare', '#commenti', '.commenti', '#reacties', '.reacties', '#kommentarer', '#komentarze', '.komentarze',
-  '[itemprop="comment"]', '[itemtype*="schema.org/Comment"]', 'coral-comments', 'section[aria-label="Comments" i]', 'section[aria-label="Discussion" i]', 'section[id^="comments"]'].join(',');
+  '.comentarios', '.lista-comentarios', '.commentaires', '.kommentare', '.commenti', '.reacties', '.komentarze',
+  '[itemprop="comment"]', '[itemtype*="schema.org/Comment"]', 'coral-comments'].join(',');
+// These can be chapters as well: "Discussion" in a paper, "Comments" in a manual about code
+const MAYBE = ['#comments', '#discussion', '#comentarios', '#commentaires', '#kommentare', '#commenti', '#reacties', '#kommentarer', '#komentarze', '.responses',
+  'section[aria-label="Comments" i]', 'section[aria-label="Discussion" i]', 'section[id^="comments"]'].join(',');
+const THREAD = ['form', 'textarea', 'time', '[class*="comment" i]', '[id*="comment" i]', '[class*="reply" i]', '[class*="thread" i]', '[class*="disqus" i]', '[class*="avatar" i]', '[class*="author" i]',
+  'a[href*="#comment-" i]', 'a[href*="#respond" i]', 'iframe[src*="comment" i]', 'iframe[src*="disqus" i]', 'iframe[src*="giscus" i]', 'iframe[src*="utteranc" i]'].join(',');
+const REPLY = /^(reply|respond|report|flag|permalink|upvote|downvote|like|log ?in.{0,30}|sign ?in.{0,30}|leave a (comment|reply)|(\d+|an?) ?(s|m|h|d|w|mo|y|sec\w*|min\w*|hours?|days?|weeks?|months?|years?)( ago)?)$/i;
+const COUNT = /^((\d[\d.,]*|no) (comments?|responses?|replies|reactions)( yet| so far)?|(comments?|responses?|replies|discussion) ?\(\d+\)|(leave|post|add|write) a (comment|reply)|join the (discussion|conversation))$/i;
+const PROSE = 'p,pre,li,td,dd,blockquote';
+
+function isThread(n) {
+  const h = n.querySelector('h1,h2,h3,h4,h5,h6'); if (!h || squash(textBefore(n, h)) || COUNT.test(squash(h.textContent))) return true; // a chapter starts with its own heading
+  if (![...n.querySelectorAll(PROSE)].some(p => squash(p.textContent).length > 60)) return true; // empty, to be filled in by a script
+  const article = n.ownerDocument.querySelector('article');
+  if (article && !n.closest('article') && !n.contains(article) && squash(article.textContent).length > 500) return true;
+  return [...n.querySelectorAll(THREAD)].some(x => !x.closest('pre,code')) || [...n.querySelectorAll('a,button,span,small,div')].some(x => REPLY.test(squash(x.textContent)));
+}
 
 export function removeComments(root) {
-  for (const n of root.querySelectorAll(COMMENTS)) {
+  for (const n of root.querySelectorAll(COMMENTS + ',' + MAYBE)) {
     // themes also mark whole pages with names like "comments", so never drop the article itself
     if (/^(HTML|BODY|MAIN|ARTICLE)$/.test(n.tagName) || n.querySelector('article:not([class*=comment]):not([id*=comment]), [itemprop=articleBody], h1')) continue;
-    n.remove();
+    if (n.matches(COMMENTS)) { n.remove(); continue; }
+    if (/^H\d$/.test(n.tagName) ? COUNT.test(squash(n.textContent)) : isThread(n)) n.remove();
+    else n.removeAttribute('id'); // a chapter, and nobody else should take it for a thread
+  }
+  // Comments one after another, without a block around them. (In code, "comment" is something else.)
+  const loose = [...root.querySelectorAll('div.comment,li.comment,section.comment,article.comment,tr.comment')].filter(n => !n.closest('pre,code'));
+  if (loose.length > 1) loose.forEach(n => n.remove());
+}
+
+// Blogs and manuals put every chapter in a block named after its heading: "next-steps", "related-work".
+// Extractors take such names for menus, link lists or adverts and drop the chapter. So names that only
+// repeat a heading go, and the block around such a chapter too. (anchorsOf has noted where links to it lead.)
+const letters = s => String(s || '').normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const PLAIN_CLASS = /^((section|chapter|level-?\d|sect\d|content|text|prose|block|wrapper|container)\s*)*$/i;
+function openChapters(doc, url) {
+  const page = url.split('#')[0], everything = squash(doc.body?.textContent).length;
+  const elsewhere = a => { const href = a.getAttribute('href') || ''; return href && !href.startsWith('#') && href.split('#')[0] !== page; };
+  // sentences rather than links or teasers; a heading that could be an advert's needs more of them
+  const reads = (n, heading) => {
+    if (n.querySelector('form,textarea,h1') || [...n.querySelectorAll('h2 a,h3 a,h4 a')].some(elsewhere)) return false;
+    if (furniture(heading, true)) return countWords(squash(n.textContent)) > 60 && linked(n) < 0.1;
+    return linked(n) < 0.3 && !!(n.querySelector('pre,table') || [...n.querySelectorAll(PROSE)].some(p => squash(p.textContent).length > 40));
+  };
+  for (const h of doc.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+    const heading = squash(h.textContent), text = letters(heading); if (!text) continue;
+    for (const n of [h, ...h.querySelectorAll('[id]')]) n.removeAttribute('id');
+    for (let n = h.parentElement, up; n && /^(DIV|SECTION)$/.test(n.tagName) && !squash(textBefore(n, h)); n = up) {
+      up = n.parentElement;
+      const id = letters(n.id), named = id && (text.includes(id) || id.includes(text));
+      if ((!named && (id || !PLAIN_CLASS.test(n.className))) || !reads(n, heading.replace(/[#¶§]/g, '').trim())) continue;
+      n.removeAttribute('id');
+      if (squash(n.textContent).length < everything * 0.6) n.replaceWith(...n.childNodes);
+    }
   }
 }
 
+const NOTE = /(^|[\s_-])(note|tip|warning|caution|important|hint|admonition|topic|callout|definition|example)([\s_-]|$)/i;
 export function prepare(doc, url) {
   const base = baseOf(doc, url); doc.querySelectorAll('base').forEach(n => n.remove()); // every address is made complete below
   removeComments(doc);
+  // the page's own footer, with its legal lines
+  for (const n of doc.querySelectorAll('footer,.footer,#footer,[role=contentinfo]')) if (!n.closest('article,main,[role=main]') && !n.querySelector('article,main,[role=main],h1') && squash(n.textContent).length < 3000) n.remove();
   // <noscript> often holds the real image next to a lazy placeholder
   for (const ns of doc.querySelectorAll('noscript')) {
     const inner = ns.querySelector('img') || (/<img/i.test(ns.textContent) ? parseDoc(ns.textContent).querySelector('img') : null);
@@ -49,7 +101,34 @@ export function prepare(doc, url) {
     if (/^(javascript|data|vbscript):/i.test(href)) a.removeAttribute('href');
     else if (!href.startsWith('#')) a.setAttribute('href', absolute(href, base) || href);
   }
+  removePromos(doc, url);
+  sphinxNotes(doc);
+  // notes and warnings within an article; other <aside>s are about something else
+  for (const n of doc.querySelectorAll('aside')) if (NOTE.test(n.className) && linked(n) < 0.3) { const x = doc.createElement('blockquote'); if (n.id) x.id = n.id; x.append(...n.childNodes); n.replaceWith(x); }
+  openChapters(doc, url);
   return doc;
+}
+
+// Manuals made with Sphinx have footnotes in a form of their own; this is the one everybody else uses
+function sphinxNotes(doc) {
+  const NOTES = 'aside.footnote,aside[role=doc-footnote],dl.footnote'; let count = 0, list = null, last = null;
+  const to = new Map(), add = (id, label, nodes) => {
+    const li = doc.createElement('li'); li.id = 'fn' + ++count; if (id) to.set('#' + id, li.id);
+    if (!list.children.length && parseInt(label, 10) > 1) list.setAttribute('start', parseInt(label, 10));
+    li.append(...nodes); list.append(li);
+  };
+  const number = n => squash(n?.textContent).replace(/[^\p{L}\p{N}]/gu, '');
+  for (const n of doc.querySelectorAll(NOTES)) {
+    if (!last || last.nextElementSibling !== n) { list = doc.createElement('ol'); list.className = 'footnotes'; n.before(list); }
+    if (n.tagName === 'DL') for (const dt of n.querySelectorAll('dt')) { const dd = dt.nextElementSibling; if (dd?.tagName === 'DD') add(dt.id, number(dt), dd.childNodes); }
+    else { const label = n.querySelector('.label'), text = number(label); label?.remove(); n.querySelector('.backrefs')?.remove(); add(n.id, text, n.childNodes); }
+    last = list; n.remove();
+  }
+  for (const a of doc.querySelectorAll('a.footnote-reference')) {
+    const id = to.get(a.getAttribute('href')); if (!id) continue;
+    a.textContent = number(a); a.setAttribute('href', '#' + id); a.removeAttribute('class');
+    if (!a.closest('sup')) { const sup = doc.createElement('sup'); a.replaceWith(sup); sup.append(a); }
+  }
 }
 
 // Where links within the page lead. Extraction drops the ids, so targets are remembered by their text.
@@ -59,7 +138,8 @@ export function anchorsOf(doc) {
     let id = a.getAttribute('href').slice(1); try { id = decodeURIComponent(id); } catch {}
     if (!id || out.has(id)) continue;
     let n = doc.getElementById(id) || [...doc.getElementsByName(id)][0]; if (!n) continue;
-    n = n.closest('h1,h2,h3,h4,h5,h6') || (squash(n.textContent).length > 200 && n.querySelector('h1,h2,h3,h4,h5,h6')) || (squash(n.textContent) ? n : n.nextElementSibling) || n;
+    const h = n.querySelector('h1,h2,h3,h4,h5,h6');
+    n = n.closest('h1,h2,h3,h4,h5,h6') || (h && (squash(n.textContent).length > 200 || !squash(textBefore(n, h))) && h) || (squash(n.textContent) ? n : n.nextElementSibling) || n;
     const text = plain(n.textContent); if (text && text.length < 200) out.set(id, text);
   }
   return out;
@@ -70,12 +150,12 @@ export function anchorsOf(doc) {
 const JUNK = ['script', 'style', 'template', 'form', 'input', 'button', 'select', 'textarea', 'nav', 'dialog', 'object', 'embed', 'canvas', 'link', 'meta', 'annotation', 'annotation-xml',
   '[hidden]', '.sr-only', '.visually-hidden', '.screen-reader-text', '[role=navigation]', '[role=dialog]', '[role=toolbar]',
   '.sharedaddy', '.jp-relatedposts', '.addtoany_share_save_container', '.social-share', '.share-buttons', '.newsletter-signup', '.wp-block-buttons'].join(',');
-const LABELS = /^(advertisement|advertisment|sponsored|story continues below( advertisement)?|continue reading( the main story)?|skip advertisement|article continues (below|after advertisement).*|scroll to continue.*|share (this )?(article|story|post)?|sign up( now)?|subscribe( now)?|read more|loading\.{0,3}|image|enlarge( this image)?|toggle caption|hide caption|listen to this article|leave a comment|\d+ comments?)$/i;
+const LABELS = /^(advertisement|advertisment|anzeige|werbung|publicit[ée]|publicidade?|pubblicità|advertentie|reklama?|annons|реклама|広告|广告|廣告|광고|sponsored|story continues below( advertisement)?|continue reading( the main story)?|skip advertisement|article continues (below|after advertisement).*|scroll to continue.*|share (this )?(article|story|post)?|sign up( now)?|subscribe( now)?|read more|loading\.{0,3}|image|enlarge( this image)?|toggle caption|hide caption|listen to this article|leave a comment|\d+ comments?)$/i;
 const BLOCK = 'address,article,aside,blockquote,dd,details,div,dl,dt,figcaption,figure,footer,h1,h2,h3,h4,h5,h6,header,hr,li,main,ol,p,pre,section,table,ul,math[display=block]';
 const isBlock = n => n.nodeType === 1 && (n.matches(BLOCK));
 
 // { html } in, reader-ready { html, text, words, images, excerpt } out.
-export async function finish(source, { url = '', title = '', cover = '', coverSmall = '', lead = true, ours = false, second = null, anchors = null } = {}) {
+export async function finish(source, { url = '', title = '', cover = '', coverSmall = '', lead = true, shown = null, ours = false, second = null, anchors = null } = {}) {
   const purify = await sanitizer();
   const doc = typeof source === 'string' ? parseDoc(source) : source.ownerDocument.implementation.createHTMLDocument('');
   if (typeof source !== 'string') doc.body.append(doc.importNode(source, true));
@@ -93,11 +173,13 @@ export async function finish(source, { url = '', title = '', cover = '', coverSm
     tables(root);
     paragraphs(root);
     trimEdges(root, second);
-    if (lead) leadImage(root, cover, coverSmall);
+    if (lead) leadImage(root, cover, coverSmall, shown);
     prune(root);
     space(root);
   }
-  const html = purify.sanitize(root.innerHTML, SAFE).trim();
+  return describe(purify.sanitize(root.innerHTML, SAFE).trim());
+}
+export function describe(html) {
   const out = parseDoc(html).body;
   const words = out.cloneNode(true);
   words.querySelectorAll('[data-ts],a[data-to]').forEach(n => n.remove());
@@ -305,67 +387,16 @@ function paragraphs(root) {
 }
 function moveKeyUp(from, to) { if (!keyed(to)) to.setAttribute('data-key', from.getAttribute('data-key')); }
 
-// Menus, share rows, "more stories" and legal lines gather before the first and after the last real
-// paragraph. `second` is what another extractor found on the same page: a short or link-heavy block at
-// the edge that it left out is not part of the article.
-const EDGE_IMAGE = /logo|share|icon|sprite|avatar|button|qr-?code|banner|badge|ewm/i;
-const MENU = /^(actions|share|print|e-?mail|tweet|facebook|twitter|whatsapp|linkedin|menu|home|search|skip to.*|updated|posted|published|tags?|topics?|related( (stories|articles|posts|content|links|topics))?|more (from|on|in|stories).*|recommended.*|you (may|might) also (like|enjoy).*|read (more|next).*|most (read|popular).*|trending.*|editor'?s?.? picks?.*|latest( news)?|up next|about (us|the author)|follow us.*|sign up.*|subscribe.*|newsletters?|contact us|advertise.*|©.*|copyright.*|all rights reserved.*|terms.*|privacy.*|cookies?.*)$/i;
-function trimEdges(root, second) {
-  const ref = second ? plain(second.text) : null, refImages = second?.images || [];
-  const total = squash(root.textContent).length;
-  const junk = (n, atEnd) => {
-    const t = squash(n.textContent), imgs = [...n.querySelectorAll('img')];
-    if (n.hasAttribute('data-embed')) return false;
-    if (!t && imgs.length) {
-      const known = imgs.some(i => refImages.some(r => sameImage(r, i.getAttribute('src'))));
-      return imgs.every(i => EDGE_IMAGE.test(i.getAttribute('src').split('/').pop())) || (atEnd && ref !== null && !known);
-    }
-    if (n.tagName === 'HR') return atEnd;
-    const linked = [...n.querySelectorAll('a')].reduce((s, a) => s + squash(a.textContent).length, 0) / (t.length || 1);
-    if (n.querySelector('[data-key]') && !/^h\d$/i.test(n.tagName)) return false; // footnotes
-    if (MENU.test(t) && t.length < 90) return true;
-    if (linked > 0.7 && (t.length < 300 || /^(UL|OL)$/.test(n.tagName)) && (atEnd || !ref?.includes(plain(t)))) return true;
-    if (ref === null || ref.includes(plain(t))) return false;
-    return atEnd ? t.length < 160 || linked > 0.4 : t.length < 40 || linked > 0.5;
-  };
-  if (ref?.length > 700) trimRuns(root, ref);
-  for (const atEnd of [true, false]) {
-    let gone = 0; const drop = [];
-    for (const n of atEnd ? [...root.children].reverse() : [...root.children]) {
-      if (!junk(n, atEnd)) break;
-      gone += squash(n.textContent).length; if (gone > total * 0.4) break;
-      drop.push(n);
-    }
-    if (drop.length < root.children.length) drop.forEach(n => n.remove());
-  }
-}
-// Everything after the last paragraph both extractors agree on: a missed part of the article reads like
-// prose, while comment threads and link lists are made of many short pieces.
-function trimRuns(root, ref) {
-  const blocks = [...root.children], known = n => { const t = plain(n.textContent); return t.length > 30 && ref.includes(t); };
-  const first = blocks.findIndex(known), last = blocks.findLastIndex(known);
-  if (last < 0) return;
-  const words = blocks.slice(first, last + 1).reduce((s, n) => s + squash(n.textContent).length, 0);
-  const stats = run => {
-    const texts = run.filter(n => !/^(FIGURE|H\d|HR)$/.test(n.tagName)).map(n => squash(n.textContent)), all = texts.join('').length;
-    const linked = run.reduce((s, n) => s + [...n.querySelectorAll('a')].reduce((x, a) => x + squash(a.textContent).length, 0), 0);
-    return { all, short: texts.filter(t => t.length < 60).length / (texts.length || 1), linked: linked / (all || 1), notes: run.some(n => n.querySelector('[data-key]') || n.matches('[data-key]')) };
-  };
-  const tail = blocks.slice(last + 1), t = stats(tail);
-  if (tail.length > 1 && !t.notes && words > 700 && (t.short >= 0.35 || t.linked > 0.4)) tail.forEach(n => n.remove());
-  const head = blocks.slice(0, first), h = stats(head);
-  if (head.length && h.all < 700 && (h.short > 0.6 || h.linked > 0.5)) head.filter(n => n.tagName !== 'FIGURE' || EDGE_IMAGE.test(n.querySelector('img')?.getAttribute('src') || '')).forEach(n => n.remove());
-}
-
-// The article's cover goes on top when the text itself has no picture to open with
-function leadImage(root, cover, small) {
+// The article's cover goes on top when the page shows it there, or when the text has no picture to open with
+function leadImage(root, cover, small, shown) {
   if (!cover || poorCover(cover)) return;
   if ([...root.querySelectorAll('img')].some(i => sameImage(i.getAttribute('src'), cover))) return;
   const first = root.querySelector('img');
-  if (first && squash(textBefore(root, first)).length < 1500) return;
+  if (!shown && first && squash(textBefore(root, first)).length < 1500) return;
   const doc = root.ownerDocument, f = doc.createElement('figure'), img = doc.createElement('img');
   img.setAttribute('src', cover.replace(/^http:/, 'https:')); img.setAttribute('alt', ''); if (small) img.setAttribute('data-small', small);
   f.setAttribute('data-lead', ''); f.append(img); root.prepend(f);
+  if (shown?.caption) { const c = doc.createElement('figcaption'); c.textContent = shown.caption; f.append(c); }
 }
 
 function prune(root) {

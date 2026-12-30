@@ -16,7 +16,7 @@ A read-later app for one person's iPhone: save links, read, highlight, export to
 | `js/store.js` | the library in IndexedDB (`capture`: articles, bodies, meta). Articles are all in memory, bodies are read when opened |
 | `js/queue.js` | downloads in the background, new tries, better copies of older articles |
 | `js/net.js` | the ways to reach a page (relay, direct, reader service, free proxies), and trying several of them |
-| `js/extract/` | a link in, an article out: `substack.js`, `youtube.js`, `podcast.js`, `page.js` for the rest, `paste.js` for text and files; `clean.js` removes clutter and is the safety gate |
+| `js/extract/` | a link in, an article out: `substack.js`, `youtube.js`, `podcast.js`, `page.js` for the rest, `paste.js` for text and files; `clean.js` removes clutter and is the safety gate; `edges.js` decides where an article begins and ends, takes out what sites put in between, and puts back what one of the two extractors lost |
 | `js/highlights.js` | highlights as positions in the text, found again when the text changes |
 | `js/export.js` | Markdown notes, Obsidian, share sheet, zip |
 | `js/problems.js` | every way saving can fail, in plain words, with the buttons to offer |
@@ -27,6 +27,7 @@ A read-later app for one person's iPhone: save links, read, highlight, export to
 
 - **An article is only the article.** Pictures in; comments, subscribe boxes, menus and recommendations out. A video is its transcript, never its description or comments. If that can't be had, say why instead of saving something else.
 - **A new file** goes into the list in `sw.js`, and a module also gets a `modulepreload` line in `index.html`. A test fails when either is forgotten.
+- **Clutter is told by what it is, not only by its name.** A chapter can be called “Comments” or “Related work”, so look for evidence: many short pieces, links back to the same site, a form. Losing a paragraph is worse than keeping a menu. `tests/extract.test.js` has the cases for both sides; add to both when a rule changes.
 - **When saving gets better**, raise `ENGINE` in `js/extract/index.js`. Older articles then get a fresh copy while they are read, or from Settings, and keep their highlights.
 - **Never lose anything the user made.** Replacing a text must keep every highlight (`replace` in `queue.js`). Text typed into a sheet is kept however the sheet is closed.
 - **Everything from the web goes through `sanitize`** (`js/extract/clean.js`) before it is stored, and through `esc` when it is put into a template. The page's security policy forbids inline scripts.
