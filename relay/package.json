@@ -1,0 +1,14 @@
+{
+  "name": "capture-relay",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Fetches YouTube transcripts and article pages for your own copy of Capture.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

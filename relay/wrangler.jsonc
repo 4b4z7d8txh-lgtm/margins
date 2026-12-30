@@ -1,0 +1,9 @@
+{
+  // Settings Cloudflare reads when you deploy the relay. See "Set up the relay" in the main README.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "capture-relay",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": false }
+}
