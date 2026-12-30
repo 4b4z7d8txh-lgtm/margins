@@ -40,7 +40,8 @@ async function pretend(context, base, net, log = []) {
 }
 
 let running = null; // one browser and one server for all tests of a file, also when several start at once
-const start = () => (running ??= Promise.all([chromium.launch(), serve()]).then(([browser, site]) => ({ browser, site, base: site.url })));
+const offline = { proxy: { server: 'http://127.0.0.1:9', bypass: 'localhost' } }; // whatever slips past a test's pretend internet ends here
+const start = () => (running ??= Promise.all([chromium.launch(offline), serve()]).then(([browser, site]) => ({ browser, site, base: site.url })));
 async function stop() { if (!running) return; const { browser, site } = await running; running = null; await browser.close(); site.close(); }
 
 // A page of the app (or a blank page on its address, for testing modules alone)

@@ -43,6 +43,7 @@ const POINTER = new RegExp('^(' + ['read (more|also|next)', 'also read', 'more (
   'lees (ook|meer|verder)', 'läs (också|mer|även)', 'l[eæ]s (også|mere?)', '(prze)?czytaj (także|też|również|więcej)', 'zobacz (także|też|również)', 'читайте (также|також)',
   '関連(記事|リンク)', 'あわせて読みたい', '(相关|相關|延伸|推荐)(阅读|閱讀|文章|新闻|报道|報導)', '관련 ?(기사|글)'].join('|') + ')(?![\\p{L}\\p{N}])\\s*(?<sep>[:|»>–—-]|：|｜)?\\s*', 'iu');
 const OFFER = /^(click here to|download (our|the) app|get (our|the)( free| weekly| daily| latest)? (app|newsletter)|join (our|the) (newsletter|mailing list|list|community|channel|club)|support (us|our (work|journalism|site))|become a (member|subscriber|patron|supporter)|buy (me|us) a (coffee|beer)|jetzt (abonnieren|anmelden)|abonnez-vous|inscrivez-vous|suscr[íi]bete|iscriviti|inscreva-se)(?![\p{L}])/iu;
+const ASKING = /^(sign up|subscribe|follow us|advertise)(?![\p{L}])/iu;
 const SIGNUP = /newsletter|inbox|subscri|sign(ing)? ?up|\bjoin\b|e-?mail|abonn|anmeld|inscri|suscr|iscri|подпис|メルマガ|订阅|訂閱|구독/i;
 const SOCIAL = /(^|\.)(facebook\.com|fb\.me|twitter\.com|x\.com|instagram\.com|whatsapp\.com|t\.me|linkedin\.com|threads\.net|bsky\.app|tiktok\.com|youtube\.com|apple\.com|play\.google\.com|news\.google\.com|patreon\.com|ko-fi\.com|buymeacoffee\.com)$/;
 const SHARED = /(^|\.)(wordpress|blogspot|substack|medium|tumblr|github|gitlab|netlify|vercel|pages|ghost|squarespace|wixsite|weebly|typepad|livejournal|hatenablog|bearblog)\.\w+$/; // every name there is a site of its own
@@ -87,8 +88,8 @@ export function removePromos(doc, url) {
     if (t.length > 90 || (sentence(t) && !SELLING.test(t))) continue;
     let whole = !heading && offers(x) ? x : null;
     for (let up = x.parentElement; up && box(up, 320) && text(up).startsWith(t); up = up.parentElement) {
-      const rest = text(up).slice(t.length), words = new Set((rest.match(new RegExp(SELLING, 'gi')) || []).map(w => w.toLowerCase()));
-      if (offers(up) || words.size > 1 || /newsletter|inbox|\b(our|us)\b/i.test(rest) || (OFFER.test(t) && words.size)) whole = up;
+      const rest = text(up).slice(t.length);
+      if (offers(up) || (ASKING.test(t) && /newsletter|inbox|\b(our|us)\b/i.test(rest)) || (OFFER.test(t) && SELLING.test(rest))) whole = up;
     }
     whole?.remove();
   }
