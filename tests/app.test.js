@@ -82,6 +82,19 @@ describe('on a phone', { concurrency: 3 }, () => {
     await done(t);
   });
 
+  test('On Safari: pictures that arrive late do not push the text away', async () => {
+    let arrive, late = false; const gate = new Promise(r => { arrive = r; }), big = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"/>');
+    const t = await library([BLOG], { net: { ...NET, 'img.example.com': async () => { if (late) await gate; return { body: big, headers: { 'content-type': 'image/svg+xml' } }; } } }), p = t.page;
+    // Safari doesn't keep the text in place by itself, and many sites don't say how large their pictures are
+    await p.addInitScript(() => { const ask = CSS.supports.bind(CSS); CSS.supports = (...a) => a[0] !== 'overflow-anchor' && ask(...a); document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.overflowAnchor = 'none'; }); });
+    const words = `<p>${'Words to read on the way. '.repeat(30)}</p>`; await run(p, ({ store }, html) => store.update(store.articles()[0].id, {}, { body: { html, images: [] } }), Array.from({ length: 6 }, (_, i) => `<figure><img src="https://img.example.com/${i}"></figure>${words}`).join(''));
+    late = true; await p.reload(); await p.tap('.item h2'); await p.waitForSelector('#content p');
+    const spot = () => p.evaluate(() => document.querySelectorAll('#content > p')[3].getBoundingClientRect().top), tall = () => p.evaluate(() => document.documentElement.scrollHeight);
+    await p.evaluate(() => scrollBy(0, document.querySelectorAll('#content > p')[3].getBoundingClientRect().top - 70)); await p.waitForTimeout(150); const was = await spot(), before = await tall(); arrive();
+    await until(p, () => document.querySelectorAll('#content img')[3].naturalWidth > 0); await p.waitForTimeout(200); assert.ok(await tall() - before > 600); assert.ok(Math.abs(await spot() - was) <= 2, `moved by ${await spot() - was}`);
+    await done(t);
+  });
+
   test('Swipe to delete with undo, Deleted, hold for options, archive, star, sort and search', async () => {
     const t = await library(), p = t.page, titles = () => p.locator('.item h2').allTextContents(), chip = name => p.locator('.chip', { hasText: name });
     assert.deepEqual(await titles(), ['Slow is a kind of fast', 'How rivers choose their path', 'Making paper by hand']);
