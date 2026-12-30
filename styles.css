@@ -256,6 +256,7 @@ dialog:focus,dialog h2:focus{outline:0}
 /* ---------- notes and highlights ---------- */
 .note-h{font:700 25px/1.2 var(--serif);margin:18px 0 6px;overflow-wrap:break-word}
 .sec{font:700 27px/1.1 var(--hand);margin:30px 0 2px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sec+.in{margin-top:8px}
 .sec .mini{font-family:var(--sans)}
 .qs{list-style:none;padding:0;margin:8px 0 0}
 .qs>li{padding:14px 0 6px;border-bottom:1px solid var(--line)}
